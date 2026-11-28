@@ -49,6 +49,12 @@ def telegram(method, body=None):
     if not data.get("ok"): raise RuntimeError("Telegram rejected request")
     return data["result"]
 
+COMMANDS = [
+    {"command": "start", "description": "Главное меню"},
+    {"command": "morning", "description": "Отчёт за сегодня"},
+    {"command": "cancel", "description": "Отменить текущее действие"},
+]
+
 def main(action):
     private = ROOT / "cloudflare/private"
     if action == "inspect":
@@ -56,6 +62,10 @@ def main(action):
     elif action == "status":
         info=telegram("getWebhookInfo")
         print(json.dumps({k:info.get(k) for k in ("url","pending_update_count","last_error_message","max_connections")}))
+    elif action == "commands":
+        telegram("setMyCommands", {"commands": COMMANDS})
+        registered = telegram("getMyCommands")
+        print(json.dumps({"commands": registered}, ensure_ascii=False))
     elif action == "verify":
         verify_data()
     elif action == "secrets":
@@ -87,7 +97,7 @@ def main(action):
         print("Webhook configured; pending updates preserved")
 
 if __name__ == "__main__":
-    p=argparse.ArgumentParser();p.add_argument("action",choices=["inspect","status","secrets","activate","verify"])
+    p=argparse.ArgumentParser();p.add_argument("action",choices=["inspect","status","commands","secrets","activate","verify"])
     try: main(p.parse_args().action)
     except Exception as exc:
         print("Operation failed:",str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__,file=sys.stderr)

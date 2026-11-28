@@ -61,8 +61,9 @@ async def run(token: str, path: str):
         await bot.get_me()
         await bot.delete_webhook(drop_pending_updates=False)
         await bot.set_my_commands([
-            BotCommand(command="start", description="Начать или открыть меню"),
-            BotCommand(command="cancel", description="Отменить текущий ввод"),
+            BotCommand(command="start", description="Главное меню"),
+            BotCommand(command="morning", description="Отчёт за сегодня"),
+            BotCommand(command="cancel", description="Отменить текущее действие"),
         ])
         scheduler = Reports(db, bot).start()
         logging.getLogger(__name__).info("Бот запущен. Для остановки нажмите Ctrl+C.")

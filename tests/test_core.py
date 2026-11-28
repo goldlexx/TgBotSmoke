@@ -132,6 +132,16 @@ class DatabaseCase(unittest.TestCase):
                 pass
         self.assertEqual(Path(path + ".lock").read_bytes(), b"0")
 
+    def test_medical_stages_editorial_standard_and_day13_label(self):
+        from smoke.medical import STAGES, stage_line
+        line13 = stage_line(13 * 86400)
+        self.assertIn("1–2 недели", line13)
+        self.assertNotIn("Первые дни", line13)
+        for stage in STAGES:
+            for word in ("может", "могут", "возможно", "обычно", "у некоторых людей", "у участников исследования", "в среднем"):
+                self.assertNotIn(word, stage.text.lower())
+                self.assertNotIn(word, stage.label.lower())
+
 
 class TimeCase(unittest.TestCase):
     def test_now_and_manual_input_have_same_precision(self):

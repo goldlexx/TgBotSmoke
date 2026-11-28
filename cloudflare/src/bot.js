@@ -68,7 +68,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram) {
   const nav=()=>[pick('Назад','back'),pick('Отмена','cancel'),pick('Главное меню','home')];
   const welcome=async()=>{
     await save({state:'Form:welcome',nonce:nonce()});
-    return send('<b>🚭 НЕ КУРЮ</b>\n\nКаждый день без сигарет — часть твоего пути.\n\nСледи за прогрессом, замечай положительные изменения и получай поддержку, когда она нужна.\n\nБесплатно. Без рекламы. Без осуждения.',
+    return send('🚭 <b>НЕ КУРЮ</b>\n\nКаждый день без сигарет — часть твоего пути.\n\nСледи за прогрессом, замечай положительные изменения и получай поддержку, когда она нужна.\n\nБесплатно. Без рекламы. Без осуждения.',
       buttons([pick('🚭 Начать','begin')],[['🔐 О моих данных','privacy']]));
   };
   const cancel=async()=>{
@@ -92,7 +92,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram) {
   const achievements=async()=>send(awardsReport((await stats()).current_seconds,await earned()),buttons([['📊 Мой прогресс','progress']]));
   const lapseLink=[['📝 Отметить срыв','lapse']];
   const reliefLink=['✅ Отпустило','craving:passed'];
-  const craving=()=>send('🆘 <b>Хочется закурить?</b>\n\nЖелание закурить может возникнуть автоматически, особенно в привычной обстановке.\n\nЧто сейчас происходит?',buttons(
+  const craving=()=>send('🆘 <b>Хочется закурить?</b>\n\nЖелание закурить часто возникает автоматически, особенно в привычной обстановке.\n\nЧто сейчас происходит?',buttons(
     ...Object.entries(cravingCategories).map(([key,[label]])=>[[label,`craving:tip:${key}:0`]]),
     [reliefLink],lapseLink,[['Назад','progress']]));
   const cravingTip=async(key,index)=>{
@@ -545,7 +545,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram) {
   }
   if(text==='Отмена'||/^\/cancel(?:@\w+)?(?:\s|$)/.test(text))return cancel();
   if(text==='Назад'&&data.state)return back();
-  if(/^\/morning(?:@\w+)?$/.test(text)) {
+  if(/^\/morning(?:@\w+)?(?:\s|$)/.test(text)) {
     if(!user) return send('Сначала /start.');
     return morning();
   }

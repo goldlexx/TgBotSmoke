@@ -141,11 +141,17 @@ test('recovery uses substantive periods, specific source records and exact bound
     assert.match(text,/Текущий период/);assert.doesNotMatch(text,/Все ориентиры пройдены|<a href=/);
   }
   const at13=healthReport(13*86400,'13 дней');
-  assert.match(at13,/Вкус[\s\S]+Обоняние[\s\S]+Дыхание[\s\S]+Ближайший ориентир · 2–12 недель/);
-  assert.doesNotMatch(at13,/🌙 Сон/);
+  assert.match(at13,/Текущий период · 1–2 недели[\s\S]+Вкус[\s\S]+Обоняние[\s\S]+Дыхание[\s\S]+Ближайший ориентир · 2–12 недель/);
+  assert.doesNotMatch(at13,/Первые дни|🌙 Сон/);
   assert(stages[2][3].includes('sleep'));
   assert(stages.every(stage=>!stage[3].includes('smoke')));
-  for(const [,,url,note] of Object.values(healthCards))assert(sourceTitles[url]&&note);
+  const bannedHedging=/\b(?:может|могут|возможно|обычно|у некоторых людей|у участников исследования|в среднем)\b/iu;
+  for(const [label,text,url,note] of Object.values(healthCards)) {
+    assert(sourceTitles[url]&&note);
+    assert.doesNotMatch(label+' '+text+' '+note,bannedHedging);
+  }
+  for(const [,label,text] of stages) assert.doesNotMatch(label+' '+text,bannedHedging);
+  assert.match(healthReport(23*86400,'23 дня'),/4-я неделя твоего пути[\s\S]+Текущий период · 2–12 недель/);
   const method=methodologyReport(true);assert(method.length<4096);
   for(const source of [A.ADDICTION,A.MODEL_NOTE])assert(method.includes(source));
   assert.match(method,/86 400/);assert.match(method,/Промежутки срыва исключены/);
