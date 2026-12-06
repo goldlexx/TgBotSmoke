@@ -159,7 +159,7 @@ jobs:
               [ -f "$log" ] || continue
               echo "### $(basename "$log")"
               echo '```text'
-              grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' "$log" || true
+              grep -E '^(#|ℹ) (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' "$log" || true
               echo '```'
             done
             if [ -s artifacts/javascript/network-violations.log ]; then echo 'FAIL: blocked network attempt'; fi
