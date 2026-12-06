@@ -73,6 +73,8 @@ function generate(sources,catalog){
     code=code.slice(0,start)+"import {A as RU_A,RECOVERY_LABEL as RU_RECOVERY_LABEL} from '../core.js';\nimport {localizeValidation} from './catalog.js';\n\n"+code.slice(stop);
     code=replace(code,"export async function handleUpdate(update,db,env,now=Date.now(),api=telegram) {","export async function handleUpdate(update,db,env,now,api,context) {");
     code=replace(code,"let data=await db.state(id,botId),user=await db.user(id);","let {data,user}=context;");
+    // Owner-approved language selector is a separate, additive UI change.
+    code=replace(code,"[[\"ℹ️ About the bot and my data\",'settings:about']],homeLink));","[[\"ℹ️ About the bot and my data\",'settings:about']],[[\"🌐 Language\",'settings:language']],homeLink));");
     // Incoming text is canonicalized once by the shared locale router, so keep original protocol labels.
     const routeStart=code.indexOf("  if(text===RECOVERY_LABEL||A.MENU_LABELS.includes(text)) {");
     check(routeStart>=0,"Menu route missing");

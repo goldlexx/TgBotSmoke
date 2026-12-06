@@ -1,8 +1,11 @@
 import {handleUpdate as handleRussian,telegram} from './bot.js';
 import {handleUpdate as handleEnglish} from './en/bot.js';
 import {menuAliases,cityAliases,manualLabels} from './en/catalog.js';
+import {menu as ruMenu} from './core.js';
+import {menu as enMenu} from './en/core.js';
 
-export function resolveLanguage(code,saved) {
+export function resolveLanguage(code,saved,manual=false) {
+  if(manual)return saved==='en'?'en':'ru';
   if(typeof code==='string'&&code.trim())return /^en(?:-[a-z0-9]+)*$/i.test(code.trim())?'en':'ru';
   return saved==='en'?'en':'ru';
 }
@@ -32,8 +35,21 @@ export async function handleLocalizedUpdate(update,db,env,now=Date.now(),api=tel
   if(!m||m.chat.type!=='private')return;
   const sender=cb?.from||m.from,id=sender.id,botId=Number(env.BOT_TOKEN.split(':')[0]);
   let data=await db.state(id,botId),user=await db.user(id);
-  const language=resolveLanguage(sender.language_code,user?.language??data.language);
+  const manual=user?.language_manual===1;
+  const choosing=user&&['settings:language:ru','settings:language:en'].includes(cb?.data);
+  const language=choosing?cb.data.split(':').at(-1):resolveLanguage(sender.language_code,user?.language??data.language,manual);
   db.language=language;db.pendingLanguage=!user;
+  // Manual selection is atomic with the existing webhook/outbox transaction.
+  // Never clear or rewrite an existing FSM draft when using an old language button.
+  if(choosing) {
+    await db.run('UPDATE users SET language=?,language_manual=1 WHERE user_id=?',language,id);
+    user={...user,language,language_manual:1};
+    if(db.preloaded?.id===id)db.preloaded.user=user;
+    if(db.registered?.user_id===id)db.registered=user;
+    try{await api(env,'answerCallbackQuery',{callback_query_id:cb.id});}catch{}
+    try{await api(env,'editMessageReplyMarkup',{chat_id:m.chat.id,message_id:m.message_id,reply_markup:{inline_keyboard:[]}});}catch{}
+    return api(env,'sendMessage',{chat_id:m.chat.id,text:language==='en'?'Language changed.':'Язык изменён.',reply_markup:(language==='en'?enMenu:ruMenu)(),parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+  }
   if(user&&(user.language??'ru')!==language) {
     await db.run('UPDATE users SET language=? WHERE user_id=?',language,id);
     user={...user,language};
@@ -44,6 +60,13 @@ export async function handleLocalizedUpdate(update,db,env,now=Date.now(),api=tel
     data={...data};
     if(language==='en')data.language='en';else delete data.language;
     await db.saveState(id,botId,data);
+  }
+  if(user&&cb?.data==='settings:language'){
+    try{await api(env,'answerCallbackQuery',{callback_query_id:cb.id});}catch{}
+    return api(env,'sendMessage',{chat_id:m.chat.id,text:language==='en'?'🌐 Language':'🌐 Язык',reply_markup:{inline_keyboard:[
+      [{text:(language==='ru'?'✓ ':'')+'Русский',callback_data:'settings:language:ru'},{text:(language==='en'?'✓ ':'')+'English',callback_data:'settings:language:en'}],
+      [{text:language==='en'?'Back':'Назад',callback_data:'settings'}]
+    ]},parse_mode:'HTML',link_preview_options:{is_disabled:true}});
   }
   if(!cb&&typeof m.text==='string') {
     const text=canonicalText(m.text,data);

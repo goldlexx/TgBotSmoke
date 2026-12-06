@@ -9,6 +9,25 @@ function normalize(records){
 }
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const r=normalize(ru.records),e=normalize(en.records);
+// The only approved change to old snapshots is the new language-settings row.
+// Assert its exact label, placement and count, then compare every old field.
+function stripLanguageRow(records,language){
+  let count=0;
+  for(const record of records){
+    const rows=record.body?.reply_markup?.inline_keyboard;
+    if(record.method!=='sendMessage'||!rows)continue;
+    const settings=rows.flat().some(b=>b.callback_data==='settings:about');
+    const indexes=rows.flatMap((row,i)=>row.some(b=>b.callback_data==='settings:language')?[i]:[]);
+    if(settings){
+      assert.deepEqual(indexes,[rows.length-2],'Language row must precede home on settings');
+      assert.deepEqual(rows[indexes[0]],[{text:language==='en'?'🌐 Language':'🌐 Язык',callback_data:'settings:language'}]);
+      rows.splice(indexes[0],1);count++;
+    }else assert.equal(indexes.length,0);
+  }
+  assert(count>0);return count;
+}
+const languageRows=stripLanguageRow(r,'ru');
+assert.equal(stripLanguageRow(e,'en'),languageRows);
 assert.equal(ru.status,'complete');assert.equal(en.status,'complete');
 assert.deepEqual(ru.counts,{api_calls:467,send_messages:246});
 assert.deepEqual(en.counts,ru.counts);
@@ -44,5 +63,5 @@ for(let i=0;i<r.length;i++){
     for(const row of [...(b.body.reply_markup?.inline_keyboard??[]),...(b.body.reply_markup?.keyboard??[])])for(const button of row){buttons++;assert.doesNotMatch(button.text,/[А-Яа-яЁё]/,context);}
   }
 }
-const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},callback_data:'Identical except random nonces',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
+const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},language_settings_rows:languageRows,approved_exception:'Only the new language row removed for legacy hash comparison',callback_data:'Identical except random nonces and new settings:language row',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
 writeFileSync(outPath,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));

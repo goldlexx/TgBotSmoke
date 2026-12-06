@@ -184,12 +184,12 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
     if(!initial.at(-1).results.length)return new Response('OK');
     const replies=[],cosmetic=[];db.begin();
     if(admin) {
-      const {registered,subscribed,eligible,stored_language}=await db.one(`SELECT COUNT(*) AS registered,
+      const {registered,subscribed,eligible,stored_language,stored_manual}=await db.one(`SELECT COUNT(*) AS registered,
         COUNT(*) FILTER (WHERE enabled=1) AS subscribed,
         COUNT(*) FILTER (WHERE enabled=1 AND EXISTS (
           SELECT 1 FROM cloud_control WHERE key='active' AND value='1'
-        )) AS eligible, COALESCE((SELECT language FROM users WHERE user_id=?),'ru') AS stored_language FROM users`,id);
-      const english=resolveLanguage(m.from.language_code,stored_language)==='en';
+        )) AS eligible, COALESCE((SELECT language FROM users WHERE user_id=?),'ru') AS stored_language, COALESCE((SELECT language_manual FROM users WHERE user_id=?),0) AS stored_manual FROM users`,id,id);
+      const english=resolveLanguage(m.from.language_code,stored_language,stored_manual===1)==='en';
       const lines=english?adminLines(registered,subscribed,eligible):['📊 <b>Статистика бота</b>','',`👥 Пользователей в базе: ${registered}`,
         `✅ Завершили регистрацию: ${registered}`,`🔔 Включили уведомления: ${subscribed}`,
         `📨 Могут получать автоматические отчёты: ${eligible}`];

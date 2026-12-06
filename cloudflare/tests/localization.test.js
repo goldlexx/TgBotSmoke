@@ -126,7 +126,7 @@ test('English admin report uses sender language or stored profile without changi
 test('additive language migration preserves every old column and row in all 12 tables',()=>{
   const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');
   const dir=new URL('../migrations/',import.meta.url);
-  for(const f of readdirSync(dir).sort().filter(f=>!f.startsWith('0004')))sql.exec(readFileSync(new URL(f,dir),'utf8'));
+  for(const f of readdirSync(dir).sort().filter(f=>f<'0004'))sql.exec(readFileSync(new URL(f,dir),'utf8'));
   sql.exec("INSERT INTO users VALUES(1,1,20,'250','RUB',20,'5','Europe/Moscow','08:00',1,123); INSERT INTO users VALUES(2,2,12,'6','EUR',25,'7','Europe/Berlin','09:00',0,NULL); INSERT INTO streaks VALUES(1,1,'2026-01-01','2026-02-01',20,'250','RUB',20,'5',3); INSERT INTO streaks VALUES(2,1,'2026-02-01',NULL,20,'250','RUB',20,'5',NULL); INSERT INTO achievements VALUES(1,1,'2026-01-02'); INSERT INTO reports VALUES(1,'2026-11-15','sent','2026-11-15',1,30); INSERT INTO fsm VALUES('[1, 1, 1, null, null, \"default\"]','Form:value','{\"mode\":\"edit\",\"field\":\"daily\"}'); INSERT INTO webhook_updates VALUES(7,'2026-11-15',1); INSERT INTO user_locks VALUES(1,'owner',123); INSERT INTO report_retries VALUES(1,'2026-11-16',456); INSERT INTO delivery_outbox VALUES(1,7,1,0,'sendMessage','{\"text\":\"old Russian payload\"}','ready',789,0,123); INSERT INTO deleted_accounts VALUES('old-tombstone',123); INSERT INTO rate_limits VALUES('subject',1,2);");
   const names=sql.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(r=>r.name);
   assert.equal(names.length,12);
@@ -136,5 +136,48 @@ test('additive language migration preserves every old column and row in all 12 t
   assert.deepEqual(snapshot(),before);assert.deepEqual(sql.prepare('SELECT language FROM users ORDER BY user_id').all().map(x=>x.language),['ru','ru']);
   assert.throws(()=>sql.exec("UPDATE users SET language='de' WHERE user_id=1"));
   sql.exec("UPDATE users SET language='en' WHERE user_id=1");assert.deepEqual(snapshot(),before);
+  sql.exec(readFileSync(new URL('0005_manual_language.sql',dir),'utf8'));
+  assert.deepEqual(snapshot(),before);assert.deepEqual(sql.prepare('SELECT language,language_manual FROM users ORDER BY user_id').all().map(x=>[x.language,x.language_manual]),[['en',0],['ru',0]]);
+  assert.throws(()=>sql.exec('UPDATE users SET language_manual=2 WHERE user_id=1'));
   assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);assert.equal(sql.prepare('PRAGMA integrity_check').get().integrity_check,'ok');sql.close();
+});
+
+test('manual language choice refreshes keyboard, preserves profile and wins over Telegram language',async()=>{
+  const ctx=database(),id=9151;await ctx.db.register(id,id,{...profile,enabled:0},now);
+  const before=await ctx.db.user(id),streaks=await ctx.db.streaks(id),c=chat(ctx,id,'ru');
+  await c.send('⚙️ Настройки');await c.click('🌐 Язык');
+  assert.match(c.last().text,/Язык/);await c.click('English');
+  assert.equal(c.last().text,'Language changed.');
+  assert(c.last().reply_markup.keyboard.flat().some(b=>b.text==='📊 My progress'));
+  assert.deepEqual(await ctx.db.user(id),{...before,language:'en',language_manual:1});
+  assert.deepEqual(await ctx.db.streaks(id),streaks);
+  c.lang('ru');english(await c.send('📊 Мой прогресс'));
+  c.lang(undefined);await c.send('⚙️ Settings');await c.click('🌐 Language');await c.click('Русский');
+  assert.equal(c.last().text,'Язык изменён.');
+  c.lang('en-US');assert.match((await c.send('📊 My progress')).text,/Мой прогресс/);
+  assert.deepEqual(await ctx.db.user(id),{...before,language:'ru',language_manual:1});
+});
+test('manual selection through old inline button does not destroy an unfinished form',async()=>{
+  const ctx=database(),id=9152;await ctx.db.register(id,id,profile,now);
+  const c=chat(ctx,id,'ru');await c.send('⚙️ Настройки');await c.click('🌐 Язык');const old=c.button('English');
+  await c.send('⚙️ Настройки');await c.click('🌍 Часовой пояс');const before=await ctx.db.state(id,123456);
+  await c.cb(old);assert.deepEqual(await ctx.db.state(id,123456),before);
+  await c.send('Moscow');assert.equal((await ctx.db.user(id)).language,'en');english(c.last());
+});
+test('manual selection survives webhook retry and drives the scheduled report',async()=>{
+  const {db,env,sql}=database(),id=9153;
+  await db.run("UPDATE cloud_control SET value='1' WHERE key='active'");
+  await db.register(id,id,{...profile,timezone:'Asia/Tokyo',report_time:'18:00'},now-DAY);
+  await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',now-1,id);
+  const calls=[],api=async(_,method,body)=>{if(method==='sendMessage')calls.push(body);return true;};
+  const u=withCode(callback(id,99153,'settings:language:en',now),'ru');
+  const batch=env.DB.batch;let fail=true;
+  env.DB.batch=async ss=>{if(fail&&ss.some(s=>s.query.startsWith('INSERT INTO webhook_updates'))){fail=false;throw Error('Injected commit failure')}return batch(ss)};
+  assert.equal((await webhook(request(u),env,now,api)).status,503);
+  assert.equal((await db.user(id)).language_manual,0);
+  assert.equal((await webhook(request(u),env,now,api)).status,200);
+  assert.equal((await webhook(request(u),env,now,api)).status,200);
+  assert.equal(calls.length,1);assert.equal((await db.user(id)).language_manual,1);
+  await tick(env,now,api);assert.equal(calls.length,2);assert.match(calls[1].text,/Good morning!/);
+  assert.equal(sql.prepare("SELECT count(*) n FROM reports WHERE user_id=? AND status='sent'").get(id).n,1);
 });
