@@ -1,0 +1,224 @@
+{
+  "MENU_LABELS": [
+    "📊 My progress",
+    "🫁 Моё здоровье",
+    "🏆 Achievements",
+    "🆘 I want to smoke",
+    "⚙️ Settings"
+  ],
+  "FIELDS": [
+    "start",
+    "daily",
+    "cost",
+    "pack",
+    "minutes",
+    "timezone",
+    "report_time"
+  ],
+  "LABELS": {
+    "start": "🚭 Последняя сигарета",
+    "daily": "🚬 Сигарет в день",
+    "cost": "💰 Цена и валюта пачки",
+    "pack": "📦 Сигарет в пачке",
+    "minutes": "⏳ Минут на сигарету",
+    "timezone": "🌍 Часовой пояс",
+    "report_time": "⏰ Утренний отчёт"
+  },
+  "PROMPTS": {
+    "start": "Когда была последняя сигарета?\nВведи дату и время, например 26.11.2026 06:00, или выбери «Сейчас». Часовой пояс выберем дальше.",
+    "daily": "Сколько сигарет в день было обычно? Введи целое число от 1 до 200.",
+    "cost": "Сколько стоит пачка и в какой валюте? Например: 250 RUB, 5.50 EUR или 1200 KZT. Цена до 1 000 000, до двух знаков после запятой; валюта — три латинские буквы.",
+    "pack": "How many cigarettes are in a pack? From 1 to 100. Default — 20.",
+    "minutes": "How many minutes did you spend on one cigarette? From 0,1 to 120; you can enter a decimal number.",
+    "timezone": "Выбери свой часовой пояс, например Asia/Yekaterinburg или Europe/Berlin.",
+    "report_time": "Во сколько тебе удобно получать отчёт? Введи время, например 06:00 или 18:30.",
+    "lapse_begin": "Когда была первая сигарета после отказа? Введи дату и время в своём поясе или выбери «Сейчас».",
+    "lapse_last": "Когда была последняя сигарета во время срыва? От неё начнётся новая серия. Введи дату и время, выбери «Сейчас» или нажми «Одна сигарета»."
+  },
+  "CHOICES": {
+    "start": [
+      "Сейчас"
+    ],
+    "daily": [
+      "10",
+      "20",
+      "30"
+    ],
+    "cost": [
+      "200 RUB",
+      "250 RUB",
+      "300 RUB"
+    ],
+    "pack": [
+      "20",
+      "25"
+    ],
+    "minutes": [
+      "5",
+      "7",
+      "10"
+    ],
+    "timezone": [
+      "Europe/Moscow",
+      "Asia/Yekaterinburg",
+      "Asia/Novosibirsk"
+    ],
+    "report_time": [
+      "08:00",
+      "09:00",
+      "10:00"
+    ],
+    "lapse_begin": [
+      "Сейчас"
+    ],
+    "lapse_last": [
+      "Одна сигарета",
+      "Сейчас"
+    ]
+  },
+  "GREETINGS": [
+    "Ваше утро без дыма",
+    "Новый день — ваш прогресс",
+    "Время заметить результат",
+    "Доброе утро! Вы продолжаете"
+  ],
+  "THOUGHTS": [
+    "Think back to when you felt like smoking yesterday. What helped you get by without a cigarette?",
+    "If you feel like smoking in the morning, try changing the order of your usual activities. For example, have breakfast first, then drink your coffee.",
+    "Choose a break away from the smoking area. Where would you enjoy spending those few minutes?",
+    "Write down why you want to quit smoking. One personal reason you'll want to read again is enough.",
+    "If you're going to meet people who smoke, think of a short response in advance in case someone offers you a cigarette.",
+    "Notice what you could spend your usual smoking break time on today: finishing a conversation, stretching, or simply resting.",
+    "On a difficult day, it helps to lower the bar. Choose one manageable task and put the rest off.",
+    "Think about how you'd like to celebrate your progress. It could be an evening with nothing to do, a favorite dish, or meeting up with a friend.",
+    "If you need support, tell someone close to you exactly what would help: listening, distracting you, or not offering you cigarettes.",
+    "Think back to the times of day when you smoked most often. You can plan something enjoyable for one of those breaks in advance.",
+    "Notice what's already become familiar without cigarettes. Even a relaxing coffee or the journey home is a good example.",
+    "When the thought of a cigarette demands a decision right now, put off that decision and focus on the next thing you need to do.",
+    "If the smell of smoke draws you back to your old habit, air out your clothes or put the ashtray out of sight.",
+    "If you've had a lapse, think back to what came before it. Understanding the situation will help you prepare for it next time."
+  ],
+  "MODEL_NOTE": "20 min/cigarette — a population-level estimate of lost life expectancy (Addiction, 2025, estimate for people who continue smoking in the UK). Multiplying by the number of cigarettes not smoked gives a notional equivalent of population-level loss, not years personally regained. Risks are nonlinear; age and smoking duration are not taken into account.",
+  "HEALTH_NOTE": "Это типичные сроки из исследований, а не измерение состояния ваших органов. Индивидуальные изменения различаются; календарь не заменяет консультацию врача. 48/72 часа — ориентиры памятки NHS, не точные сроки из клинического испытания. В первичных исследованиях изменения вкуса оценивали неделями, обоняния — через 45 дней: <a href=\"https://doi.org/10.1186/s12971-017-0120-4\">вкус</a>, <a href=\"https://doi.org/10.1002/lary.27992\">обоняние</a>. Некоторые этапы описывают диапазоны; месяцы и годы приближены к 30 и 365 дням.",
+  "ADDICTION": "https://doi.org/10.1111/add.16757",
+  "STAGES": [
+    {
+      "seconds": 1200,
+      "label": "От 20 минут",
+      "text": "Частота пульса начинает снижаться после отказа от курения.",
+      "source": "https://www.who.int/news-room/questions-and-answers/item/tobacco-health-benefits-of-smoking-cessation"
+    },
+    {
+      "seconds": 172800,
+      "label": "Первые дни · 48 часов",
+      "text": "Отказ от курения способствует постепенному восстановлению вкуса и обоняния; точный срок восстановления индивидуален.",
+      "source": "https://www.nhs.uk/better-health/quit-smoking/"
+    },
+    {
+      "seconds": 259200,
+      "label": "Первые дни · 72 часа",
+      "text": "Отказ от курения способствует расслаблению бронхов и более лёгкому дыханию. Это ориентир, а не срок полного восстановления.",
+      "source": "https://www.nhs.uk/better-health/quit-smoking/"
+    },
+    {
+      "seconds": 604800,
+      "label": "1–2 недели",
+      "text": "После первой недели без сигарет продолжается восстановление вкуса, обоняния и дыхания.",
+      "source": "https://www.nhs.uk/better-health/quit-smoking/"
+    },
+    {
+      "seconds": 1209600,
+      "label": "2–12 недель",
+      "text": "Отказ от курения способствует улучшению кровообращения в этот период.",
+      "source": "https://www.who.int/news-room/questions-and-answers/item/tobacco-health-benefits-of-smoking-cessation"
+    },
+    {
+      "seconds": 2592000,
+      "label": "1–12 месяцев",
+      "text": "Отказ от курения снижает раздражение дыхательных путей и помогает уменьшить кашель и одышку.",
+      "source": "https://www.cdc.gov/tobacco/about/benefits-of-quitting.html"
+    },
+    {
+      "seconds": 31536000,
+      "label": "1–2 года",
+      "text": "Риск инфаркта заметно снижается по сравнению с продолжением курения.",
+      "source": "https://www.cdc.gov/tobacco/about/benefits-of-quitting.html"
+    },
+    {
+      "seconds": 94608000,
+      "label": "3–6 лет",
+      "text": "Дополнительный риск ишемической болезни сердца снижается примерно наполовину.",
+      "source": "https://www.cdc.gov/tobacco/about/benefits-of-quitting.html"
+    },
+    {
+      "seconds": 315360000,
+      "label": "10–15 лет",
+      "text": "Дополнительный риск рака лёгкого снижается примерно наполовину.",
+      "source": "https://www.cdc.gov/tobacco/about/benefits-of-quitting.html"
+    }
+  ],
+  "TEXTS": [
+    "Неизвестное поле.",
+    "Введите число (не больше двух знаков после запятой).",
+    "Введите целое число.",
+    "Введите дату ДД.ММ.ГГГГ ЧЧ:ММ или нажмите «Сейчас».",
+    "Укажите дату начиная с 1900 года.",
+    "Последняя сигарета не может быть в будущем.",
+    "Отмена",
+    "<b>🫁 Моё здоровье</b>",
+    "<b>Календарь восстановления</b>",
+    "<b>🏆 Достижения</b>",
+    "Награды за непрерывную серию остаются после срыва.",
+    "Ошибка обработки обновления: %s",
+    "Введите число.",
+    "Допустимо от ",
+    " до ",
+    "Введите цену и валюту через пробел, например 250 RUB или 5,50 EUR.",
+    "🚭 <b>НЕ КУРЮ</b>\nПомогу следить за отказом от сигарет. Задам семь коротких вопросов.\nСтатистика — оценка по прежним привычкам, медицинские сроки индивидуальны. Данные сохраняются у владельца бота. Лучше пользоваться личным чатом.",
+    "Отменено.",
+    "Подтвердите запись кнопкой выше или нажмите «Отмена».",
+    "\">Источник</a>",
+    "\">Исследование</a>",
+    "🏅 сохранено",
+    "🔒 впереди",
+    " · есть в текущей серии",
+    "<b>🆘 Переживём эту волну тяги</b>\n\n1. Отложите решение на 5 минут. Сейчас нужна только короткая пауза.\n2. Сделайте несколько медленных комфортных вдохов и выдохов.\n3. Выпейте воды; займите руки или возьмите жевательную резинку без сахара.\n4. Смените обстановку: отойдите от курящих, немного пройдитесь.\n5. Напишите человеку, который поддерживает ваш отказ.\n\nЕсли тяга мешает справляться, обсудите с врачом или фармацевтом средства для отказа от курения.\n<a href=\"https://www.nhs.uk/better-health/quit-smoking/staying-smoke-free/\">Советы NHS</a>\n\nЕсли уже закурили, отметьте срыв в настройках и продолжайте. Один эпизод не стирает ваш опыт.",
+    "Выберите раздел меню или начните с /start.",
+    "🚭 <b>НЕ КУРЮ</b>\nВаш прогресс сохранён. Выберите раздел.",
+    "Продолжим регистрацию. Для начала заново: /cancel, затем /start.",
+    "Ввод отменён.",
+    "Ввод отменён. Начать регистрацию: /start",
+    "Сначала /start.",
+    "Сначала /start.",
+    "Срыв не стирает сделанного. Укажем его начало и последнюю сигарету. Промежуток курения исключим из общих итогов, старые достижения сохраним.\nВаш часовой пояс: ",
+    "Эта отметка уже обработана или отменена.",
+    "Новая серия началась с последней сигареты. Прошлые периоды и достижения сохранены. Продолжаем!",
+    "Нужен текст или кнопка с ответом.",
+    "Для начала ответьте на вопросы: /start",
+    "Сначала /start.",
+    "Сначала /start.",
+    " дн. — ",
+    "Сначала /start.",
+    "<b>⚙️ Настройки</b>\nПоследняя сигарета: ",
+    "\nПрежний расход: ",
+    " сиг./день\nПачка: ",
+    " сиг.\nПерекур: ",
+    " мин.\nПояс: ",
+    "\nОтчёт: ",
+    "\n\nИзменение расхода, цены и длительности пересчитает текущую серию. Завершённые периоды сохранят свои параметры. Валюты в общих итогах учитываются отдельно, без конвертации.",
+    "Время вводите в поясе ",
+    ". Исправление даты пересчитает текущую серию.",
+    "Не удалось обработать действие. Попробуйте ещё раз или используйте /start. Сохранённые данные остаются в базе.",
+    "сейчас",
+    "только что",
+    "Готово! Отсчёт идёт с последней сигареты. Утренние отчёты будут приходить по вашему местному времени.",
+    "Сохранено. Параметры расхода пересчитывают текущую серию; завершённые периоды сохраняют прежние значения.",
+    "Начало срыва не может быть раньше начала текущей серии.",
+    "Одна сигарета",
+    "Последняя сигарета должна быть не раньше начала срыва.",
+    "Пояс сохранён. Уточните дату: ",
+    "Начало срыва: ",
+    "\nПоследняя сигарета: ",
+    "\nТекущая серия начнётся заново, достижения останутся. Подтвердите запись."
+  ]
+}
