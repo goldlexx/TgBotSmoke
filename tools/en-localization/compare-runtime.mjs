@@ -26,7 +26,8 @@ function structural(record){
   return v;
 }
 const html=s=>s.match(/<\/?[A-Za-z][^>]*>/g)??[];
-const numbers=s=>s.match(/\d+(?:[.,]\d+)*/g)??[];
+// esc() encodes apostrophes as &#x27;; this is punctuation, not a displayed quantity.
+const numbers=s=>s.replaceAll('&#x27;',"'").match(/\d+(?:[.,]\d+)*/g)??[];
 const linebreaks=s=>s.match(/\n+/g)??[];
 const emojis=s=>s.match(/\p{Extended_Pictographic}\uFE0F?/gu)??[];
 let messages=0,buttons=0;
