@@ -88,6 +88,12 @@ jobs:
           export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
           node cloudflare/tests/capture-localized.mjs artifacts/en-localization/runtime-ru.json ru 2>&1 | tee artifacts/en-localization/runtime-ru.log
           node cloudflare/tests/capture-localized.mjs artifacts/en-localization/runtime-en.json en 2>&1 | tee artifacts/en-localization/runtime-en.log
+          if [ "$GITHUB_REF" = refs/heads/feature/timezone-support-branding ]; then
+            git worktree add --detach "$RUNNER_TEMP/accepted-bilingual" 4e2165d6804e9c98218ed6ca11ff428f9dc71252
+            ln -s "$GITHUB_WORKSPACE/cloudflare/node_modules" "$RUNNER_TEMP/accepted-bilingual/cloudflare/node_modules"
+            (cd "$RUNNER_TEMP/accepted-bilingual"; node cloudflare/tests/capture-localized.mjs "$GITHUB_WORKSPACE/artifacts/en-localization/accepted-ru.json" ru; node cloudflare/tests/capture-localized.mjs "$GITHUB_WORKSPACE/artifacts/en-localization/accepted-en.json" en)
+            node tools/timezone-support-branding/compare-accepted.mjs artifacts/en-localization 2>&1 | tee artifacts/en-localization/accepted-comparison.log
+          fi
           node tools/en-localization/compare-runtime.mjs artifacts/en-localization/runtime-ru.json artifacts/en-localization/runtime-en.json artifacts/en-localization/runtime-comparison.json 2>&1 | tee artifacts/en-localization/runtime-comparison.log
       - name: Summarize and gate verification
         if: always()

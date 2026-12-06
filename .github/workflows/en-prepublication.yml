@@ -72,6 +72,15 @@ jobs:
             if [ "$variant" = baseline ]; then root="$RUNNER_TEMP/ru-control/cloudflare"; fi
             node tools/en-localization/benchmark.mjs "$root" "$variant" "artifacts/prepublication/benchmark-$variant.json" 2>&1 | tee "artifacts/prepublication/benchmark-$variant.log"
           done
+      - name: Exercise local Wrangler static routing
+        if: github.ref == 'refs/heads/feature/timezone-support-branding'
+        id: assets
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_ACCOUNT_ID
+          bash tools/timezone-support-branding/test-static.sh 2>&1 | tee artifacts/prepublication/static-routing.log
       - name: Gate
         if: always()
         shell: bash
@@ -79,10 +88,12 @@ jobs:
           BUNDLE: ${{ steps.bundle.outcome }}
           EDGES: ${{ steps.edges.outcome }}
           PERF: ${{ steps.perf.outcome }}
+          ASSETS: ${{ steps.assets.outcome }}
         run: |
           set -euo pipefail
-          echo "Dry run: $BUNDLE; extra tests: $EDGES; local load: $PERF" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Dry run: $BUNDLE; extra tests: $EDGES; local load: $PERF; assets: $ASSETS" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$BUNDLE" = success && test "$EDGES" = success && test "$PERF" = success && test ! -s artifacts/prepublication/network-violations.log
+          if [ "$GITHUB_REF" = refs/heads/feature/timezone-support-branding ]; then test "$ASSETS" = success; fi
       - name: Preserve isolated results
         if: always()
         uses: actions/upload-artifact@v4
