@@ -1,6 +1,9 @@
 import {Database} from './db.js';
 import {local,stamp,nextDue,dayDue,calculate,lastMilestone,morningReport} from './core.js';
-import {handleUpdate,telegram,DeliveryError} from './bot.js';
+import {telegram,DeliveryError} from './bot.js';
+import {handleLocalizedUpdate,resolveLanguage} from './localized.js';
+import {morningReport as morningReportEn} from './en/core.js';
+import {adminLines,adminWarning} from './en/admin.js';
 
 // Production: dispatcher <=6 D1 calls +8 public HTTP loopbacks =14 subrequests.
 // Each child: active + candidate + lock + read batch + claim batch + finish batch
@@ -48,7 +51,7 @@ async function deliverReport(db,env,candidate,now,api) {
       // Skip the IANA conversion for old milestones, even at the largest UTC offsets.
       if(crossed>yesterday-86400000&&crossed>dayDue(new Date(yesterday).toISOString().slice(0,10),u.timezone,u.report_time))milestone=reached;
     }
-    const report=morningReport(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
+    const report=(u.language==='en'?morningReportEn:morningReport)(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
     // Reservation + retry lease are atomic and survive a terminated invocation.
     await db.batch([
       db.stmt("INSERT INTO reports(user_id,local_date,status,created_at,attempts,milestone) VALUES (?,?,'reserved',?,?,?) ON CONFLICT(user_id,local_date) DO UPDATE SET status='reserved',created_at=excluded.created_at,attempts=excluded.attempts,milestone=COALESCE(reports.milestone,excluded.milestone)",id,day,stamp(now),attempts,milestone),
@@ -181,15 +184,16 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
     if(!initial.at(-1).results.length)return new Response('OK');
     const replies=[],cosmetic=[];db.begin();
     if(admin) {
-      const {registered,subscribed,eligible}=await db.one(`SELECT COUNT(*) AS registered,
+      const {registered,subscribed,eligible,stored_language}=await db.one(`SELECT COUNT(*) AS registered,
         COUNT(*) FILTER (WHERE enabled=1) AS subscribed,
         COUNT(*) FILTER (WHERE enabled=1 AND EXISTS (
           SELECT 1 FROM cloud_control WHERE key='active' AND value='1'
-        )) AS eligible FROM users`);
-      const lines=['📊 <b>Статистика бота</b>','',`👥 Пользователей в базе: ${registered}`,
+        )) AS eligible, COALESCE((SELECT language FROM users WHERE user_id=?),'ru') AS stored_language FROM users`,id);
+      const english=resolveLanguage(m.from.language_code,stored_language)==='en';
+      const lines=english?adminLines(registered,subscribed,eligible):['📊 <b>Статистика бота</b>','',`👥 Пользователей в базе: ${registered}`,
         `✅ Завершили регистрацию: ${registered}`,`🔔 Включили уведомления: ${subscribed}`,
         `📨 Могут получать автоматические отчёты: ${eligible}`];
-      if(registered>=200)lines.push('','⚠️ Пора проверить пропускную способность рассылки.');
+      if(registered>=200)lines.push('',english?adminWarning:'⚠️ Пора проверить пропускную способность рассылки.');
       replies.push({method:'sendMessage',body:{chat_id:id,text:lines.join('\n'),parse_mode:'HTML'}});
     }else {
       const fsm=initial[2].results[0];
@@ -199,7 +203,7 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
         if(!m.date||m.date<=deleted.deleted_at)return new Response('OK');
         if(!db.preloaded.user&&!/^\/start(?:@\w+)?(?:\s|$)/.test(m.text||'')&&!fsm)return new Response('OK');
       }
-      await handleUpdate(update,db,env,now,async(e,method,body)=>{
+      await handleLocalizedUpdate(update,db,env,now,async(e,method,body)=>{
         if(method==='answerCallbackQuery'){try {await api(e,method,body);}catch{}return;}
         if(method==='sendMessage')replies.push({method,body});else cosmetic.push({method,body});
       });

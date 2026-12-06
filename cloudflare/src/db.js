@@ -35,8 +35,10 @@ export class Database {
   }
   async register(id,chat,p,now) {
     const enabled=p.enabled===1?1:0,due=enabled?nextDue(now,p.timezone,p.report_time):null;
-    await this.batch([this.stmt('INSERT INTO users(user_id,chat_id,daily,price,currency,pack,minutes,timezone,report_time,enabled,next_due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',id,chat,...['daily','price','currency','pack','minutes','timezone','report_time'].map(k=>p[k]),enabled,due),this.newStreak(id,p.start,p),...(enabled?this.skip(id,p,now):[])]);
-    if(this.plan){this.registered={...p,user_id:id,chat_id:chat,enabled,next_due_at:due};this.registeredStreak={...p,user_id:id,id:-1,end:null};}
+    const language=this.language??(p.language==='en'?'en':'ru');
+    await this.batch([this.stmt('INSERT INTO users(user_id,chat_id,daily,price,currency,pack,minutes,timezone,report_time,enabled,next_due_at,language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',id,chat,...['daily','price','currency','pack','minutes','timezone','report_time'].map(k=>p[k]),enabled,due,language),this.newStreak(id,p.start,p),...(enabled?this.skip(id,p,now):[])]);
+    if(this.plan){this.registered={...p,user_id:id,chat_id:chat,enabled,next_due_at:due,language};this.registeredStreak={...p,user_id:id,id:-1,end:null};}
+    this.pendingLanguage=false;
   }
   awardStatements(id,streaks,now) {
     const list=[];
@@ -116,6 +118,8 @@ export class Database {
   async saveState(id,botId,data) {
     const {state,...rest}=data;
     if(!state) return this.run('DELETE FROM fsm WHERE key=?',this.fsmKey(id,botId));
+    // Until registration completes, keep language in the existing form JSON only.
+    if(this.language!==undefined){if(this.pendingLanguage&&this.language==='en')rest.language='en';else delete rest.language;}
     await this.run('INSERT INTO fsm VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET state=excluded.state,data=excluded.data',this.fsmKey(id,botId),state,JSON.stringify(rest));
   }
   async notifications(id,enabled,now,clock) {

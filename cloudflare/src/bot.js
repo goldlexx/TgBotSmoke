@@ -56,11 +56,11 @@ const habitFields=['daily','cost','pack','minutes'];
 const notificationSummary=user=>`🔔 Подписка: <b>${user.enabled?'включена':'выключена'}</b>\n`+
   `🕒 ${user.enabled?'Время отчёта':'Предпочтительное время'}: ${user.report_time}\n🌍 Часовой пояс: ${esc(zoneLabel(user.timezone))}`;
 
-export async function handleUpdate(update,db,env,now=Date.now(),api=telegram) {
+export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,context=null) {
   const cb=update.callback_query,m=cb?.message||update.message;
   if(!m||m.chat.type!=='private') return;
   const id=(cb?.from||m.from).id,botId=Number(env.BOT_TOKEN.split(':')[0]);
-  let data=await db.state(id,botId),user=await db.user(id);
+  let {data,user}=context??{data:await db.state(id,botId),user:await db.user(id)};
   const send=(text,reply_markup)=>api(env,'sendMessage',{chat_id:m.chat.id,text,reply_markup,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
   const save=async next=>{data=next;await db.saveState(id,botId,next);};
   const clear=()=>save({});
