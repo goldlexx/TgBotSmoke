@@ -213,7 +213,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     "<b>⚙️ Settings</b>",notice,`📅 Last cigarette: ${dateLabel((await db.streaks(id)).at(-1).start,user.timezone)}`,
     habitSummary(user),notificationSummary(user)
   ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Date and history",'settings:history']],[["💰 Smoking habit and savings",'settings:habit']],
-    [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink))));
+    [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink)));
   const showHabit=notice=>send(["💰 <b>Smoking habit and savings</b>",notice,habitSummary(user)].filter(Boolean).join('\n\n'),buttons(
     [["🚬 Smoking habit",'edit:daily']],[["💰 Cost and currency",'edit:cost']],[["📦 Pack size",'edit:pack']],
     [["⏳ Minutes per cigarette",'edit:minutes']],settingsBack));

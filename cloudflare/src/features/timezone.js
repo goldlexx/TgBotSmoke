@@ -18,7 +18,7 @@ export function timezoneButton(env,data,now,lang){
 }
 const validNonce=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 export function canonicalTimezone(value){
-  if(typeof value!=='string'||value.length>100||!/^(?:UTC|GMT|[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+)$/.test(value))return null;
+  if(typeof value!=='string'||value.length>100||!/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(value))return null;
   try{return new Intl.DateTimeFormat('en',{timeZone:value}).resolvedOptions().timeZone;}catch{return null;}
 }
 export const sameTimezone=(a,b)=>a===b||Boolean(canonicalTimezone(a)&&canonicalTimezone(a)===canonicalTimezone(b));

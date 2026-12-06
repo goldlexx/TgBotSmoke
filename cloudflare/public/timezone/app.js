@@ -8,7 +8,7 @@ document.documentElement.lang=lang;document.title=t.title;
 const el=id=>document.getElementById(id);
 for(const key of ['title','description','confirm','cancel'])el(key).textContent=t[key];
 const app=window.Telegram?.WebApp,nonce=params.get('nonce');
-let zone=null,busy=false;
+let zone=null,busy=false,completed=false;
 try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch{}
 el('zone').textContent=zone||'—';
 const ready=Boolean(app?.initData&&/^[a-f0-9]{32}$/.test(nonce??'')&&zone);
@@ -19,12 +19,12 @@ else if(!ready)el('status').textContent=t.expired;
 app?.ready();
 el('cancel').addEventListener('click',()=>{if(!busy)app?.close();});
 el('confirm').addEventListener('click',async()=>{
- if(!ready||busy)return;
+ if(!ready||busy||completed)return;
  busy=true;el('confirm').disabled=true;el('cancel').disabled=true;el('status').textContent=t.saving;
  try{
   const response=await fetch('/api/timezone',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',credentials:'omit',body:JSON.stringify({initData:app.initData,nonce,zone})});
-  if(response.ok){app.close();return;}
-  if(response.status===403||response.status===409){el('status').textContent=t.expired;el('cancel').disabled=false;busy=false;return;}
+  if(response.ok){completed=true;app.close();return;}
+  if(response.status===403||response.status===409){completed=true;el('status').textContent=t.expired;el('cancel').disabled=false;busy=false;return;}
   throw Error('confirmation');
  }catch{el('status').textContent=t.error;busy=false;el('confirm').disabled=false;el('cancel').disabled=false;}
 });
