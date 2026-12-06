@@ -19,6 +19,7 @@ export async function telegram(env,method,body) {
 }
 
 import {timezoneForm, timezoneButton, timezoneState} from './features/timezone.js';
+import {withSupport} from './features/support.js';
 const registerSteps=['start','daily','cost','timezone'];
 const reportTimes=['06:00','07:00','08:00','09:00','10:00','12:00'];
 const timezones=Object.keys(cities);
@@ -219,8 +220,8 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   const showSettings=async notice=>send([
     '<b>⚙️ Настройки</b>',notice,`📅 Последняя сигарета: ${dateLabel((await db.streaks(id)).at(-1).start,user.timezone)}`,
     habitSummary(user),notificationSummary(user)
-  ].filter(Boolean).join('\n\n'),buttons([['📅 Дата и история','settings:history']],[['💰 Привычка и экономия','settings:habit']],
-    [['🔔 Уведомления','notifications'],['🌍 Часовой пояс','edit:timezone']],[['ℹ️ О боте и мои данные','settings:about']],[['🌐 Язык','settings:language']],homeLink));
+  ].filter(Boolean).join('\n\n'),withSupport(env,'ru',buttons([['📅 Дата и история','settings:history']],[['💰 Привычка и экономия','settings:habit']],
+    [['🔔 Уведомления','notifications'],['🌍 Часовой пояс','edit:timezone']],[['ℹ️ О боте и мои данные','settings:about']],[['🌐 Язык','settings:language']],homeLink))));
   const showHabit=notice=>send(['💰 <b>Привычка и экономия</b>',notice,habitSummary(user)].filter(Boolean).join('\n\n'),buttons(
     [['🚬 Привычка','edit:daily']],[['💰 Стоимость и валюта','edit:cost']],[['📦 Размер пачки','edit:pack']],
     [['⏳ Минут на сигарету','edit:minutes']],settingsBack));

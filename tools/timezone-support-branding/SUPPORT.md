@@ -1,0 +1,2 @@
+# Voluntary support
+SUPPORT_URL is intentionally unset. Set only after the owner supplies and approves an HTTPS payment/support page and its compliance with Telegram's rules. Invalid or absent values hide the button. The button appears immediately before Main menu in Settings, in the chosen language. No callback, click tracking, paywall, payment processing, messages or D1 changes. The example.test URL used in tests is synthetic, never production configuration. Reuse features/support.js for the alcohol bot.

@@ -93,7 +93,7 @@ function snapshot(label, textPart) { assert(last, `${label}: no sendMessage`); c
 function create(name) {
   scenario = name; step = ''; last = undefined;
   const ctx = database(); const id = ++nextId;
-  ctx.env.WORKER_ORIGIN='https://example.test';ctx.env.TIMEZONE_MINI_APP='1';
+  ctx.env.WORKER_ORIGIN='https://example.test';ctx.env.TIMEZONE_MINI_APP='1';ctx.env.SUPPORT_URL='https://example.test/support';
   const act = async (label, update) => {
     step = label; const before = records.length;
     const sender=update.callback_query?.from||update.message?.from;

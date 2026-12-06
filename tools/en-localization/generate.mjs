@@ -78,6 +78,9 @@ function generate(sources,catalog){
     code=replace(code,"const registerSteps=['start','daily','cost','timezone'];","import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';\nconst registerSteps=['start','daily','cost','timezone'];");
     code=replace(code,"    return send((notice?esc(notice)+'\\n\\n':'')+prefix+text,buttons(...rows,nav()));","    const markup=buttons(...rows,nav());\n    const automatic=timezoneButton(env,data,now,'en');\n    if(automatic)markup.inline_keyboard.unshift([automatic]);\n    return send((notice?esc(notice)+'\\n\\n':'')+prefix+text,markup);");
     code=replace(code,"    await save({...next,state:'Form:value',nonce:nonce()});","    await save(timezoneState({...next,state:'Form:value',nonce:nonce()},env,now));");
+    code=replace(code,"import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';","import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';\nimport {withSupport} from '../features/support.js';");
+    code=replace(code,"  ].filter(Boolean).join('\\n\\n'),buttons([","  ].filter(Boolean).join('\\n\\n'),withSupport(env,'en',buttons([");
+    code=replace(code,"[[\"🌐 Language\",'settings:language']],homeLink));","[[\"🌐 Language\",'settings:language']],homeLink))));");
     // Incoming text is canonicalized once by the shared locale router, so keep original protocol labels.
     const routeStart=code.indexOf("  if(text===RECOVERY_LABEL||A.MENU_LABELS.includes(text)) {");
     check(routeStart>=0,"Menu route missing");

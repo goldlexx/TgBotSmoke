@@ -28,6 +28,21 @@ function stripTimezoneRow(records,language){
   assert(count>0);return count;
 }
 const timezoneRows=stripTimezoneRow(ru.records,'ru');assert.equal(stripTimezoneRow(en.records,'en'),timezoneRows);
+function stripSupportRow(records,language){
+  let count=0;
+  for(const record of records){
+    if(record.method!=='sendMessage')continue;
+    const rows=record.body.reply_markup?.inline_keyboard;if(!rows)continue;
+    const settings=record.body.text.startsWith(language==='en'?'<b>⚙️ Settings</b>':'<b>⚙️ Настройки</b>');
+    const indexes=rows.flatMap((row,i)=>row.some(b=>b.url==='https://example.test/support')?[i]:[]);
+    if(settings){
+      assert.deepEqual(indexes,[rows.length-2]);assert.deepEqual(rows[indexes[0]],[{text:language==='en'?'❤️ Support the developer':'❤️ Поддержать автора',url:'https://example.test/support'}]);
+      rows.splice(indexes[0],1);count++;
+    }else assert.equal(indexes.length,0);
+  }
+  assert(count>0);return count;
+}
+const supportRows=stripSupportRow(ru.records,'ru');assert.equal(stripSupportRow(en.records,'en'),supportRows);
 const r=normalize(ru.records),e=normalize(en.records);
 // The only approved change to old snapshots is the new language-settings row.
 // Assert its exact label, placement and count, then compare every old field.
@@ -83,5 +98,5 @@ for(let i=0;i<r.length;i++){
     for(const row of [...(b.body.reply_markup?.inline_keyboard??[]),...(b.body.reply_markup?.keyboard??[])])for(const button of row){buttons++;assert.doesNotMatch(button.text,/[А-Яа-яЁё]/,context);}
   }
 }
-const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},language_settings_rows:languageRows,timezone_rows:timezoneRows,approved_exception:'Only approved language row and timezone Mini App row removed for legacy hash comparison',callback_data:'Identical except random nonces and new settings:language row',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
+const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},language_settings_rows:languageRows,timezone_rows:timezoneRows,support_rows:supportRows,approved_exception:'Only approved language, timezone Mini App and support rows removed for legacy hash comparison',callback_data:'Identical except random nonces and new settings:language row',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
 writeFileSync(outPath,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));

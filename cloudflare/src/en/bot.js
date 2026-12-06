@@ -11,6 +11,7 @@ import {A as RU_A,RECOVERY_LABEL as RU_RECOVERY_LABEL} from '../core.js';
 import {localizeValidation} from './catalog.js';
 
 import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';
+import {withSupport} from '../features/support.js';
 const registerSteps=['start','daily','cost','timezone'];
 const reportTimes=['06:00','07:00','08:00','09:00','10:00','12:00'];
 const timezones=Object.keys(cities);
@@ -211,8 +212,8 @@ export async function handleUpdate(update,db,env,now,api,context) {
   const showSettings=async notice=>send([
     "<b>⚙️ Settings</b>",notice,`📅 Last cigarette: ${dateLabel((await db.streaks(id)).at(-1).start,user.timezone)}`,
     habitSummary(user),notificationSummary(user)
-  ].filter(Boolean).join('\n\n'),buttons([["📅 Date and history",'settings:history']],[["💰 Smoking habit and savings",'settings:habit']],
-    [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink));
+  ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Date and history",'settings:history']],[["💰 Smoking habit and savings",'settings:habit']],
+    [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink))));
   const showHabit=notice=>send(["💰 <b>Smoking habit and savings</b>",notice,habitSummary(user)].filter(Boolean).join('\n\n'),buttons(
     [["🚬 Smoking habit",'edit:daily']],[["💰 Cost and currency",'edit:cost']],[["📦 Pack size",'edit:pack']],
     [["⏳ Minutes per cigarette",'edit:minutes']],settingsBack));
