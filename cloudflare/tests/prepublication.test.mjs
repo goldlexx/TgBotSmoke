@@ -66,7 +66,8 @@ test('old Worker with additive schema reads existing profiles, accepts old callb
  const c=setup(9205);await active(c);await c.db.register(c.id,c.id,{...profile,language:'en',enabled:0},now);
  await c.send('⚙️ Settings');await c.click('🌍 Time zone');const state=await c.db.state(c.id,123456);assert(state.nonce);
  const before=await c.db.streaks(c.id);const beforeUser=await c.db.user(c.id);
- const u=c.next('Europe/Moscow');assert.equal((await oldWebhook(request(u),c.env,c.time(),c.api)).status,200);
+ const preservedButton=c.last().reply_markup.inline_keyboard.flat().find(b=>b.callback_data===`f:${state.nonce}:z0`);assert(preservedButton,'old inline callback must exist');
+ const u=c.next(preservedButton.callback_data,true);assert.equal((await oldWebhook(request(u),c.env,c.time(),c.api)).status,200);
  assert.deepEqual(await c.db.streaks(c.id),before);
  assert.deepEqual(await c.db.user(c.id),beforeUser);
  const start=c.next('/start');assert.equal((await oldWebhook(request(start),c.env,c.time(),c.api)).status,200);assert.match(c.last().text,/Мой прогресс/);

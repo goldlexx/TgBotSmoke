@@ -1,0 +1,20 @@
+{
+  "scope": {
+    "type": "default"
+  },
+  "language_code": "en",
+  "commands": [
+    {
+      "command": "start",
+      "description": "Main menu"
+    },
+    {
+      "command": "morning",
+      "description": "Today's report"
+    },
+    {
+      "command": "cancel",
+      "description": "Cancel current action"
+    }
+  ]
+}
