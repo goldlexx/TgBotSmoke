@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           case "$GITHUB_REF" in refs/heads/feature/en-localization|refs/heads/feature/timezone-support-branding) ;; *) exit 1 ;; esac
           git merge-base --is-ancestor 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD
-          git diff --exit-code 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD -- cloudflare/src cloudflare/migrations ':(exclude)cloudflare/src/bot.js' ':(exclude)cloudflare/src/en/bot.js' ':(exclude)cloudflare/src/localized.js' ':(exclude)cloudflare/src/worker.js' ':(exclude)cloudflare/migrations/0005_manual_language.sql' ':(exclude)cloudflare/src/db.js' ':(exclude)cloudflare/src/features/**' cloudflare/package-lock.json cloudflare/package.json smoke tools/ru-baseline tools/en-localization/registry-en.json
+          git diff --exit-code 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD -- cloudflare/src cloudflare/migrations ':(exclude)cloudflare/src/bot.js' ':(exclude)cloudflare/src/en/bot.js' ':(exclude)cloudflare/src/localized.js' ':(exclude)cloudflare/src/worker.js' ':(exclude)cloudflare/migrations/0005_manual_language.sql' ':(exclude)cloudflare/src/db.js' ':(exclude)cloudflare/src/features/**' ':(exclude)cloudflare/src/entry.js' cloudflare/package-lock.json cloudflare/package.json smoke tools/ru-baseline tools/en-localization/registry-en.json
           mkdir -p artifacts/prepublication
           npm ci --prefix cloudflare
           git worktree add --detach "$RUNNER_TEMP/ru-control" 29df388a4a234142648fa6a076c015a0f46c2671
@@ -45,9 +45,11 @@ jobs:
             if [ "$variant" = baseline ]; then root="$RUNNER_TEMP/ru-control/cloudflare"; fi
             node tools/en-localization/prepare-dry-run.mjs "$root"
             (cd "$root"; node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config wrangler.prepublication.local.json --outdir "$RUNNER_TEMP/bundle-$variant") 2>&1 | tee "artifacts/prepublication/bundle-$variant.log"
-            test -f "$RUNNER_TEMP/bundle-$variant/worker.js"
-            wc -c "$RUNNER_TEMP/bundle-$variant/worker.js" | tee "artifacts/prepublication/bundle-$variant.bytes"
-            test "$(wc -c < "$RUNNER_TEMP/bundle-$variant/worker.js")" -lt 67108864
+            entry=worker.js
+            if [ -f "$RUNNER_TEMP/bundle-$variant/entry.js" ]; then entry=entry.js; fi
+            test -f "$RUNNER_TEMP/bundle-$variant/$entry"
+            wc -c "$RUNNER_TEMP/bundle-$variant/$entry" | tee "artifacts/prepublication/bundle-$variant.bytes"
+            test "$(wc -c < "$RUNNER_TEMP/bundle-$variant/$entry")" -lt 67108864
           done
       - name: Additional webhook, outbox, retry and rollback tests
         id: edges
