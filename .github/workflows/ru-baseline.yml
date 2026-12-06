@@ -1,0 +1,234 @@
+name: RU baseline — offline tests and snapshots
+
+# A newly added workflow need not be present on main for a branch push event.
+"on":
+  push:
+    branches:
+      - tech/ru-baseline-29df388
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ru-baseline-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TZ: UTC
+  PYTHONUTF8: '1'
+  npm_config_update_notifier: 'false'
+  npm_config_audit: 'false'
+
+jobs:
+  python-tests:
+    name: Python 3.12 / unittest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check immutable baseline
+        run: bash tools/ru-baseline/check-branch.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create venv and install pinned requirements
+        id: deps
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/python
+          python --version | tee artifacts/python/environment.txt
+          bash tools/ru-baseline/install-python.sh 2>&1 | tee artifacts/python/dependencies.log
+      - name: Run existing Python tests
+        id: tests
+        if: ${{ steps.deps.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/python/network-violations.log"
+          .venv/bin/python -m unittest discover -s tests -v 2>&1 | tee artifacts/python/unittest.log
+      - name: Python results and gate
+        if: ${{ always() }}
+        env:
+          DEPS: ${{ steps.deps.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          mkdir -p artifacts/python
+          {
+            echo '## Python 3.12 — unittest'
+            echo "Dependencies: $DEPS"
+            echo "Test step: $TESTS"
+            if [ -f artifacts/python/unittest.log ]; then
+              echo '```text'
+              grep -E '^Ran [0-9]+ tests?|^OK( |$)|^FAILED' artifacts/python/unittest.log || true
+              echo '```'
+            fi
+            if [ -s artifacts/python/network-violations.log ]; then echo 'FAIL: blocked network attempt'; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY" artifacts/python/result.md
+          test "$DEPS" = success && test "$TESTS" = success && test ! -s artifacts/python/network-violations.log
+      - name: Save Python logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-test-results
+          path: artifacts/python/
+          if-no-files-found: warn
+          retention-days: 14
+
+  javascript-tests:
+    name: Node.js 24 / npm test and individual suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check immutable baseline
+        run: bash tools/ru-baseline/check-branch.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify source registry
+        id: registry
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/javascript
+          node tools/ru-baseline/verify-registry.mjs 2>&1 | tee artifacts/javascript/registry-verification.log
+      - name: Install original npm and Python dependencies
+        id: deps
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/javascript
+          { node --version; npm --version; python --version; node -p 'process.versions'; } | tee artifacts/javascript/environment.txt
+          npm ci --prefix cloudflare 2>&1 | tee artifacts/javascript/npm-ci.log
+          # bot.test.js spawns ../.venv/bin/python, relative to cloudflare/.
+          bash tools/ru-baseline/install-python.sh 2>&1 | tee artifacts/javascript/python-dependencies.log
+          git diff --exit-code -- cloudflare/package-lock.json cloudflare/package.json requirements.txt
+      - name: Run full npm test
+        id: full
+        if: ${{ steps.deps.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/javascript/network-violations.log"
+          npm test --prefix cloudflare 2>&1 | tee artifacts/javascript/npm-test.log
+      - name: Run individual JS suites for separate counts
+        id: suites
+        if: ${{ always() && steps.deps.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/javascript/network-violations.log"
+          rc=0
+          for file in cloudflare/tests/*.test.js; do
+            name=$(basename "$file")
+            set +e
+            (cd cloudflare && node --test "tests/$name") 2>&1 | tee "artifacts/javascript/$name.log"
+            result=${PIPESTATUS[0]}
+            set -e
+            printf '%s exit=%s\n' "$name" "$result" | tee -a artifacts/javascript/suite-exit-codes.txt
+            if [ "$result" -ne 0 ]; then rc=1; fi
+          done
+          exit "$rc"
+      - name: JavaScript results and gate
+        if: ${{ always() }}
+        env:
+          REGISTRY: ${{ steps.registry.outcome }}
+          DEPS: ${{ steps.deps.outcome }}
+          FULL: ${{ steps.full.outcome }}
+          SUITES: ${{ steps.suites.outcome }}
+        run: |
+          mkdir -p artifacts/javascript
+          {
+            echo '## Node.js 24 — JavaScript'
+            echo "Registry: $REGISTRY; dependencies: $DEPS; full npm test: $FULL; individual suites: $SUITES"
+            shopt -s nullglob
+            for log in artifacts/javascript/npm-test.log artifacts/javascript/*.test.js.log; do
+              [ -f "$log" ] || continue
+              echo "### $(basename "$log")"
+              echo '```text'
+              grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' "$log" || true
+              echo '```'
+            done
+            if [ -s artifacts/javascript/network-violations.log ]; then echo 'FAIL: blocked network attempt'; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY" artifacts/javascript/result.md
+          test "$REGISTRY" = success && test "$DEPS" = success && test "$FULL" = success && test "$SUITES" = success && test ! -s artifacts/javascript/network-violations.log
+      - name: Save JavaScript logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: javascript-test-results
+          path: artifacts/javascript/
+          if-no-files-found: warn
+          retention-days: 14
+
+  runtime-reference:
+    name: Russian API payload reference (offline)
+    needs: [python-tests, javascript-tests]
+    # No approved runtime baseline is generated unless both test jobs succeeded.
+    if: ${{ success() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check immutable baseline
+        run: bash tools/ru-baseline/check-branch.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install exact npm dependencies and verify registry
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/runtime
+          { node --version; npm --version; } | tee artifacts/runtime/environment.txt
+          npm ci --prefix cloudflare 2>&1 | tee artifacts/runtime/npm-ci.log
+          node tools/ru-baseline/verify-registry.mjs 2>&1 | tee artifacts/runtime/registry-verification.log
+      - name: Capture actual Russian messages and keyboards
+        id: capture
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/runtime/network-violations.log"
+          node cloudflare/tests/capture-ru.mjs artifacts/runtime/runtime-ru.json 2>&1 | tee artifacts/runtime/capture.log
+      - name: Runtime results and gate
+        if: ${{ always() }}
+        env:
+          CAPTURE: ${{ steps.capture.outcome }}
+        run: |
+          mkdir -p artifacts/runtime
+          echo "Capture step: $CAPTURE" | tee -a "$GITHUB_STEP_SUMMARY" artifacts/runtime/result.md
+          test "$CAPTURE" = success
+          test ! -s artifacts/runtime/network-violations.log
+          node --input-type=module - <<'JS' | tee -a "$GITHUB_STEP_SUMMARY" artifacts/runtime/result.md
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const d=JSON.parse(readFileSync('artifacts/runtime/runtime-ru.json','utf8'));
+          assert.equal(d.status,'complete');
+          assert.equal(d.coverage.tips.length,40);
+          assert.equal(d.coverage.recoveryStages.length,9);
+          assert.equal(d.coverage.healthSources.length,19);
+          console.log(`Captured ${d.counts.send_messages} actual messages, ${d.coverage.tips.length} tips, ${d.coverage.recoveryStages.length} stages and ${d.coverage.healthSources.length} health sources.`);
+          JS
+      - name: Save runtime JSON and logs (including partial capture on failure)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ru-runtime-reference
+          path: artifacts/runtime/
+          if-no-files-found: warn
+          retention-days: 14
