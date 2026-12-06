@@ -115,11 +115,18 @@ test('DST next report stays at local wall clock across spring and autumn transit
  }
 });
 test('support link is hidden by default and for invalid URLs, present before main menu only with valid URL',async()=>{
+ const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8').replace(/^\s*\/\/[^\n]*$/gm,''));
+ const approved="https://yoomoney.ru/fundraise/1M015GU75OA.261205";
+ assert.equal(config.vars.SUPPORT_URL,approved);
+ assert.equal(supportUrl(config.vars.SUPPORT_URL),approved);
  for(const s of [undefined,'','http://example.test','javascript:alert(1)','https://user:pass@example.test','https://localhost','https://example.test/\n'])assert.equal(supportUrl(s),null);
  for(const [id,lang,label] of [[9411,'ru','❤️ Поддержать автора'],[9412,'en','❤️ Support the developer']]){
    const c=await setup(id,lang);let body=await c.invoke('settings',true);assert(!body.reply_markup.inline_keyboard.flat().some(b=>b.url));
    c.env.SUPPORT_URL='https://example.test/donate';body=await c.invoke('settings',true);const rows=body.reply_markup.inline_keyboard;
    assert.deepEqual(rows.at(-2),[{text:label,url:'https://example.test/donate'}]);assert.equal(rows.at(-1)[0].callback_data,'home');
+   c.env.SUPPORT_URL=config.vars.SUPPORT_URL;body=await c.invoke('settings',true);
+   assert.deepEqual(body.reply_markup.inline_keyboard.at(-2),[{text:label,url:approved}]);
+   assert.equal(body.reply_markup.inline_keyboard.at(-1)[0].callback_data,'home');
    c.env.SUPPORT_URL='bad';body=await c.invoke('settings',true);assert(!body.reply_markup.inline_keyboard.flat().some(b=>b.url));
  }
 });

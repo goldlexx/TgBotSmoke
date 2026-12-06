@@ -6,7 +6,7 @@
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["global_fetch_strictly_public"],
   // OWNER_CHAT_ID is set via Wrangler Secrets for the private /admin command.
-  "vars": {"WORKER_ORIGIN":"https://tgbot-smoke.rustik-yuldashev.workers.dev","TIMEZONE_MINI_APP":"1"},
+  "vars": {"WORKER_ORIGIN":"https://tgbot-smoke.rustik-yuldashev.workers.dev","TIMEZONE_MINI_APP":"1","SUPPORT_URL":"https://yoomoney.ru/fundraise/1M015GU75OA.261205"},
   "assets": {"directory":"./public","run_worker_first":["/api/*","/telegram","/internal/*","/health"]},
   "workers_dev": true,
   "preview_urls": false,
