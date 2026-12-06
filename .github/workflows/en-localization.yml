@@ -1,0 +1,122 @@
+name: English localization - offline verification
+"on":
+  push:
+    branches:
+      - feature/en-localization
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check approved branch and untouched legacy sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/feature/en-localization
+          git merge-base --is-ancestor 7f848452f83c9e95885eb43c8e0446666316ed18 HEAD
+          git diff --exit-code 7f848452f83c9e95885eb43c8e0446666316ed18 HEAD -- smoke tests requirements.txt cloudflare/package.json cloudflare/package-lock.json cloudflare/src/core.js cloudflare/src/health.js cloudflare/src/history.js cloudflare/src/craving.js cloudflare/src/assets.json cloudflare/migrations/0001_initial.sql cloudflare/migrations/0002_reliability.sql cloudflare/migrations/0003_motivation.sql cloudflare/tests/bot.test.js cloudflare/tests/history.test.js cloudflare/tests/reliability.test.js cloudflare/tests/helpers.js cloudflare/tests/capture-ru.mjs .github/workflows/ru-baseline.yml tools/ru-baseline cloudflare/scripts cloudflare/wrangler.jsonc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install original locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/en-localization
+          { node --version; npm --version; python --version; } | tee artifacts/en-localization/environment.txt
+          npm ci --prefix cloudflare 2>&1 | tee artifacts/en-localization/npm-ci.log
+          bash tools/ru-baseline/install-python.sh 2>&1 | tee artifacts/en-localization/python-install.log
+      - name: Verify the two approved catalogs and reproducible generated modules
+        id: catalog
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/en-localization/generate.mjs --check 2>&1 | tee artifacts/en-localization/catalog.log
+      - name: Run existing Python tests
+        id: python
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/en-localization/network-violations.log"
+          .venv/bin/python -m unittest discover -s tests -v 2>&1 | tee artifacts/en-localization/python-tests.log
+      - name: Run original 53 JavaScript tests separately
+        id: original
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/en-localization/network-violations.log"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          (cd cloudflare; node --test tests/bot.test.js tests/history.test.js tests/reliability.test.js) 2>&1 | tee artifacts/en-localization/original-js.log
+      - name: Run full npm test (including localization)
+        id: alljs
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/en-localization/network-violations.log"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          npm test --prefix cloudflare 2>&1 | tee artifacts/en-localization/npm-test.log
+      - name: Run localization tests separately
+        id: newjs
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/en-localization/network-violations.log"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          (cd cloudflare; node --test tests/localization.test.js) 2>&1 | tee artifacts/en-localization/localization-tests.log
+      - name: Capture actual RU and EN scenarios
+        id: runtime
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$GITHUB_WORKSPACE/artifacts/en-localization/network-violations.log"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          node cloudflare/tests/capture-localized.mjs artifacts/en-localization/runtime-ru.json ru 2>&1 | tee artifacts/en-localization/runtime-ru.log
+          node cloudflare/tests/capture-localized.mjs artifacts/en-localization/runtime-en.json en 2>&1 | tee artifacts/en-localization/runtime-en.log
+          node tools/en-localization/compare-runtime.mjs artifacts/en-localization/runtime-ru.json artifacts/en-localization/runtime-en.json artifacts/en-localization/runtime-comparison.json 2>&1 | tee artifacts/en-localization/runtime-comparison.log
+      - name: Summarize and gate verification
+        if: always()
+        shell: bash
+        env:
+          CATALOG: ${{ steps.catalog.outcome }}
+          PYTHON: ${{ steps.python.outcome }}
+          ORIGINAL: ${{ steps.original.outcome }}
+          ALLJS: ${{ steps.alljs.outcome }}
+          NEWJS: ${{ steps.newjs.outcome }}
+          RUNTIME: ${{ steps.runtime.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo '## English localization verification'
+            echo "Catalog: $CATALOG; Python: $PYTHON; original JS: $ORIGINAL; full npm: $ALLJS; new JS: $NEWJS; runtime: $RUNTIME"
+            for log in artifacts/en-localization/*tests.log artifacts/en-localization/original-js.log artifacts/en-localization/npm-test.log; do
+              [ -f "$log" ] || continue
+              echo "### $(basename "$log")"
+              grep -E '^(#|ℹ) (tests|pass|fail|skipped|cancelled|todo) |^Ran [0-9]+ tests|^OK$|^FAILED' "$log" || true
+            done
+            if [ -f artifacts/en-localization/runtime-comparison.json ]; then cat artifacts/en-localization/runtime-comparison.json; fi
+            if [ -s artifacts/en-localization/network-violations.log ]; then echo 'FAIL: blocked network attempt'; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$CATALOG" = success && test "$PYTHON" = success && test "$ORIGINAL" = success && test "$ALLJS" = success && test "$NEWJS" = success && test "$RUNTIME" = success && test ! -s artifacts/en-localization/network-violations.log
+      - name: Upload verification logs and runtime reference
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: en-localization-verification
+          path: artifacts/en-localization
+          retention-days: 14
+          if-no-files-found: warn

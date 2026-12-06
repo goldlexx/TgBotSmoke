@@ -1,0 +1,12 @@
+# English localization — isolated technical branch
+
+Approved baseline: `29df388a4a234142648fa6a076c015a0f46c2671`. Technical parent: `7f848452f83c9e95885eb43c8e0446666316ed18`.
+
+- The original Russian catalog stays at `tools/ru-baseline/registry-ru.json`. The English catalog is the exact approved file at `tools/en-localization/registry-en.json`.
+- `node tools/en-localization/generate.mjs --check` verifies both catalog Git blob hashes and reproduces all eight English source/data files from the exact Russian control commit, then checks byte equality. Translation data is never evaluated. Template expressions are parsed from verified source code; only approved text is substituted. Generated files must not be edited manually.
+- The Russian handler remains the original path, except for passing the already loaded context. A request-local router selects the generated English handler. The existing database and business transactions are shared. English plural selection uses the full displayed count; the Russian grammar is unchanged.
+- `0004_user_language.sql` is additive and tested only with local in-memory SQLite/D1 stubs. The existing profiles default to Russian. Pending registration stores EN in existing FSM JSON. Normal authenticated interactions update the stored profile language only when it changes. Administrator reports use the current code or stored fallback, but retain the read-only admin behavior. Queued old payloads are never rewritten.
+- Existing inline callback data, FSM identifiers, old reply keyboards, original input examples and default currencies are retained. The localized router recognizes the equivalent English text aliases and city names. Telegram command descriptions are prepared as data only; Telegram-side registration/profile metadata has not been changed.
+- CI runs original Python and JS tests and new locale tests, captures the 246 baseline messages in both languages, checks the independently accepted normalized RU hash, and checks EN/RU structural parity. Only random nonces are normalized in comparisons; the raw snapshots preserve every callback byte. There are no live Telegram/D1 calls or deploy jobs.
+
+Do not merge or deploy this branch before owner review. The added column requires a separate production migration/release decision. The privacy policy text is preserved; disclosure of saved language and release/rollback/Telegram metadata require separate owner approval. Cloudflare runtime CPU/latency and live client appearance have not been measured by offline CI.
