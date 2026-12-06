@@ -149,13 +149,13 @@ test('manual language choice refreshes keyboard, preserves profile and wins over
   assert.match(c.last().text,/Язык/);await c.click('English');
   assert.equal(c.last().text,'Language changed.');
   assert(c.last().reply_markup.keyboard.flat().some(b=>b.text==='📊 My progress'));
-  assert.deepEqual(await ctx.db.user(id),{...before,language:'en',language_manual:1});
+  assert.deepEqual({...await ctx.db.user(id)},{...before,language:'en',language_manual:1});
   assert.deepEqual(await ctx.db.streaks(id),streaks);
   c.lang('ru');english(await c.send('📊 Мой прогресс'));
   c.lang(undefined);await c.send('⚙️ Settings');await c.click('🌐 Language');await c.click('Русский');
   assert.equal(c.last().text,'Язык изменён.');
   c.lang('en-US');assert.match((await c.send('📊 My progress')).text,/Мой прогресс/);
-  assert.deepEqual(await ctx.db.user(id),{...before,language:'ru',language_manual:1});
+  assert.deepEqual({...await ctx.db.user(id)},{...before,language:'ru',language_manual:1});
 });
 test('manual selection through old inline button does not destroy an unfinished form',async()=>{
   const ctx=database(),id=9152;await ctx.db.register(id,id,profile,now);

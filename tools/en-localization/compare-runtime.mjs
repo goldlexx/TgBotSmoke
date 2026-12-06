@@ -16,7 +16,7 @@ function stripLanguageRow(records,language){
   for(const record of records){
     const rows=record.body?.reply_markup?.inline_keyboard;
     if(record.method!=='sendMessage'||!rows)continue;
-    const settings=rows.flat().some(b=>b.callback_data==='settings:about');
+    const settings=record.body.text.startsWith(language==='en'?'<b>⚙️ Settings</b>':'<b>⚙️ Настройки</b>');
     const indexes=rows.flatMap((row,i)=>row.some(b=>b.callback_data==='settings:language')?[i]:[]);
     if(settings){
       assert.deepEqual(indexes,[rows.length-2],'Language row must precede home on settings');
