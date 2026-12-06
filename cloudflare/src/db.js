@@ -1,5 +1,6 @@
 import {local,minute,stamp,milestones,A,nextDue,ValidationError} from './core.js';
 import {validateHistoryChange} from './history.js';
+import {sameTimezone} from './features/timezone.js';
 export class Database {
   constructor(db) {this.db=db;}
   stmt(sql,...args) {return this.db.prepare(sql).bind(...args);}
@@ -60,8 +61,10 @@ export class Database {
   }
   async change(id,field,value,now) {
     if(![...A.FIELDS,'price','currency'].includes(field)) throw new ValidationError('Неизвестная настройка.');
-    const p=await this.user(id), streaks=await this.streaks(id), active=streaks.at(-1);
-    const stmts=this.awardStatements(id,[active],now);
+    const p=await this.user(id);
+    if(field==='timezone'&&sameTimezone(p.timezone,value))return;
+    const streaks=await this.streaks(id),active=streaks.at(-1);
+    const stmts=field==='timezone'?[]:this.awardStatements(id,[active],now);
     if(field==='start') {
       let v=minute(value);
       if(v>minute(now)) throw new ValidationError('Последняя сигарета не может быть в будущем.');

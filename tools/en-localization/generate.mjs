@@ -75,6 +75,9 @@ function generate(sources,catalog){
     code=replace(code,"let data=await db.state(id,botId),user=await db.user(id);","let {data,user}=context;");
     // Owner-approved language selector is a separate, additive UI change.
     code=replace(code,"[[\"ℹ️ About the bot and my data\",'settings:about']],homeLink));","[[\"ℹ️ About the bot and my data\",'settings:about']],[[\"🌐 Language\",'settings:language']],homeLink));");
+    code=replace(code,"const registerSteps=['start','daily','cost','timezone'];","import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';\nconst registerSteps=['start','daily','cost','timezone'];");
+    code=replace(code,"    return send((notice?esc(notice)+'\\n\\n':'')+prefix+text,buttons(...rows,nav()));","    const markup=buttons(...rows,nav());\n    const automatic=timezoneButton(env,data,now,'en');\n    if(automatic)markup.inline_keyboard.unshift([automatic]);\n    return send((notice?esc(notice)+'\\n\\n':'')+prefix+text,markup);");
+    code=replace(code,"    await save({...next,state:'Form:value',nonce:nonce()});","    await save(timezoneState({...next,state:'Form:value',nonce:nonce()},env,now));");
     // Incoming text is canonicalized once by the shared locale router, so keep original protocol labels.
     const routeStart=code.indexOf("  if(text===RECOVERY_LABEL||A.MENU_LABELS.includes(text)) {");
     check(routeStart>=0,"Menu route missing");

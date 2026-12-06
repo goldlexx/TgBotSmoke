@@ -10,6 +10,7 @@ import {historyReport,seriesReport,episodeReport,episodeFields,historyTarget,his
 import {A as RU_A,RECOVERY_LABEL as RU_RECOVERY_LABEL} from '../core.js';
 import {localizeValidation} from './catalog.js';
 
+import {timezoneForm, timezoneButton, timezoneState} from '../features/timezone.js';
 const registerSteps=['start','daily','cost','timezone'];
 const reportTimes=['06:00','07:00','08:00','09:00','10:00','12:00'];
 const timezones=Object.keys(cities);
@@ -257,10 +258,13 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(!input&&labels.length)rows=[labels.map(value=>pick(value,'v'+value)),[pick("Other",'manual')]];
       if(mode==='history'&&field==='lapse_count')rows.push([pick("Not specified",'vНе указано')]);
     }
-    return send((notice?esc(notice)+'\n\n':'')+prefix+text,buttons(...rows,nav()));
+    const markup=buttons(...rows,nav());
+    const automatic=timezoneButton(env,data,now,'en');
+    if(automatic)markup.inline_keyboard.unshift([automatic]);
+    return send((notice?esc(notice)+'\n\n':'')+prefix+text,markup);
   };
   const step=async(next,notice)=>{
-    await save({...next,state:'Form:value',nonce:nonce()});
+    await save(timezoneState({...next,state:'Form:value',nonce:nonce()},env,now));
     return prompt(notice);
   };
   const chooseTime=(intent,offer=false)=>step({mode:'notify',field:'report_time',intent,offer});

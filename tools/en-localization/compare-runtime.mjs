@@ -8,6 +8,26 @@ function normalize(records){
   return records.map(r=>JSON.parse(JSON.stringify(r,(k,v)=>typeof v==='string'&&(k==='callback_data'||k==='step')?v.replace(/\b[a-f0-9]{32}\b/g,m=>{if(!nonces.has(m))nonces.set(m,'NONCE_'+(nonces.size+1));return nonces.get(m);}):v)));
 }
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+// Strip only the exact additional Mini App row, before nonce normalization.
+function stripTimezoneRow(records,language){
+  let count=0;
+  for(const record of records){
+    if(record.method!=='sendMessage')continue;
+    const rows=record.body.reply_markup?.inline_keyboard;if(!rows)continue;
+    const index=rows.findIndex(row=>row.some(b=>b.web_app));
+    if(index<0)continue;
+    assert.equal(index,0);assert.equal(rows[0].length,1);
+    const b=rows[0][0];assert.equal(b.text,language==='en'?'📱 Detect automatically':'📱 Определить автоматически');
+    assert.deepEqual(Object.keys(b).sort(),['text','web_app']);
+    const url=new URL(b.web_app.url);assert.equal(url.origin,'https://example.test');assert.equal(url.pathname,'/timezone/');
+    assert.equal(url.searchParams.get('lang'),language);assert.match(url.searchParams.get('nonce'),/^[a-f0-9]{32}$/);
+    assert.deepEqual([...url.searchParams.keys()].sort(),['lang','nonce']);
+    const nav=rows.at(-1);assert(nav.every(x=>x.callback_data.startsWith('f:'+url.searchParams.get('nonce')+':')));
+    rows.shift();count++;
+  }
+  assert(count>0);return count;
+}
+const timezoneRows=stripTimezoneRow(ru.records,'ru');assert.equal(stripTimezoneRow(en.records,'en'),timezoneRows);
 const r=normalize(ru.records),e=normalize(en.records);
 // The only approved change to old snapshots is the new language-settings row.
 // Assert its exact label, placement and count, then compare every old field.
@@ -63,5 +83,5 @@ for(let i=0;i<r.length;i++){
     for(const row of [...(b.body.reply_markup?.inline_keyboard??[]),...(b.body.reply_markup?.keyboard??[])])for(const button of row){buttons++;assert.doesNotMatch(button.text,/[А-Яа-яЁё]/,context);}
   }
 }
-const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},language_settings_rows:languageRows,approved_exception:'Only the new language row removed for legacy hash comparison',callback_data:'Identical except random nonces and new settings:language row',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
+const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},language_settings_rows:languageRows,timezone_rows:timezoneRows,approved_exception:'Only approved language row and timezone Mini App row removed for legacy hash comparison',callback_data:'Identical except random nonces and new settings:language row',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
 writeFileSync(outPath,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));

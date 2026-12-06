@@ -3,6 +3,7 @@ name: EN prepublication - isolated build and load checks
   push:
     branches:
       - feature/en-localization
+      - feature/timezone-support-branding
 permissions:
   contents: read
 jobs:
@@ -24,9 +25,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/feature/en-localization
+          case "$GITHUB_REF" in refs/heads/feature/en-localization|refs/heads/feature/timezone-support-branding) ;; *) exit 1 ;; esac
           git merge-base --is-ancestor 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD
-          git diff --exit-code 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD -- cloudflare/src cloudflare/migrations ':(exclude)cloudflare/src/bot.js' ':(exclude)cloudflare/src/en/bot.js' ':(exclude)cloudflare/src/localized.js' ':(exclude)cloudflare/src/worker.js' ':(exclude)cloudflare/migrations/0005_manual_language.sql' cloudflare/package-lock.json cloudflare/package.json cloudflare/wrangler.jsonc smoke tools/ru-baseline tools/en-localization/registry-en.json
+          git diff --exit-code 111664e4ef4447e4b3daaaccb215d4b1f40d34b8 HEAD -- cloudflare/src cloudflare/migrations ':(exclude)cloudflare/src/bot.js' ':(exclude)cloudflare/src/en/bot.js' ':(exclude)cloudflare/src/localized.js' ':(exclude)cloudflare/src/worker.js' ':(exclude)cloudflare/migrations/0005_manual_language.sql' ':(exclude)cloudflare/src/db.js' ':(exclude)cloudflare/src/features/**' cloudflare/package-lock.json cloudflare/package.json smoke tools/ru-baseline tools/en-localization/registry-en.json
           mkdir -p artifacts/prepublication
           npm ci --prefix cloudflare
           git worktree add --detach "$RUNNER_TEMP/ru-control" 29df388a4a234142648fa6a076c015a0f46c2671

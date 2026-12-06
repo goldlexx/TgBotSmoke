@@ -4,6 +4,7 @@ import {telegram,DeliveryError} from './bot.js';
 import {handleLocalizedUpdate,resolveLanguage} from './localized.js';
 import {morningReport as morningReportEn} from './en/core.js';
 import {adminLines,adminWarning} from './en/admin.js';
+import {readTimezoneRequest,validTimezoneSession} from './features/timezone.js';
 
 // Production: dispatcher <=6 D1 calls +8 public HTTP loopbacks =14 subrequests.
 // Each child: active + candidate + lock + read batch + claim batch + finish batch
@@ -150,20 +151,31 @@ function spam(id,now) {
   return count>8;
 }
 export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=null) {
-  const db=new Database(env.DB);
   if(!await authenticated(request,env.WEBHOOK_SECRET))return new Response('Forbidden',{status:403});
   let update;
   try {
     if(Number(request.headers.get('content-length'))>262144)return new Response('Too large',{status:413});
     const body=await request.text();if(body.length>262144)return new Response('Too large',{status:413});update=JSON.parse(body);
   }catch{return new Response('Bad request',{status:400});}
-  if(!Number.isSafeInteger(update.update_id))return new Response('Bad update',{status:400});
+  if(!Number.isSafeInteger(update.update_id)||update.update_id<0)return new Response('Bad update',{status:400});
+  return processUpdate(update,env,now,api,dispatch);
+}
+// Signed Mini App confirmation uses the same atomic business transaction and outbox.
+// Negative update IDs are reserved for these local, nonce-derived events.
+export async function timezoneConfirmation(request,env,now=Date.now(),api=telegram,dispatch=null){
+  const mini=await readTimezoneRequest(request,env,now);
+  if(!mini)return new Response('Invalid confirmation',{status:403,headers:{'cache-control':'no-store'}});
+  const update={update_id:-1-Number.parseInt(mini.nonce.slice(0,13),16),message:{message_id:0,from:{id:mini.id},chat:{id:mini.id,type:'private'},date:mini.authDate,text:mini.zone}};
+  return processUpdate(update,env,now,api,dispatch,mini);
+}
+async function processUpdate(update,env,now,api,dispatch,mini=null){
+  const db=new Database(env.DB);
   const m=update.callback_query?.message||update.message,id=(update.callback_query?.from||m?.from)?.id;
   if(!Number.isSafeInteger(id)||m?.chat?.type!=='private'||id!==m.chat.id)return new Response('OK');
   if(!update.callback_query&&(!Number.isSafeInteger(m.date)||m.date<now/1000-86400))return new Response('OK');
   const admin=!update.callback_query&&typeof m.text==='string'&&/^\/admin(?:@[A-Za-z0-9_]+)?$/.test(m.text.trim());
   if(admin&&(id<=0||env.OWNER_CHAT_ID!==String(id)))return new Response('OK');
-  if(spam(id,now))return new Response('OK');
+  if(spam(id,now))return new Response(mini?'Rate limited':'OK',{status:mini?429:200});
   if(!await db.active())return new Response('Not active',{status:503});
   const owner=crypto.randomUUID();
   if(!await db.lock(id,owner,now))return new Response('Busy',{status:503});
@@ -180,8 +192,8 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
       ]:[]),
       db.stmt('INSERT INTO rate_limits SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM webhook_updates WHERE update_id=?) ON CONFLICT(subject) DO UPDATE SET window=excluded.window,count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END WHERE window!=excluded.window OR count<12 RETURNING count',db.subject,Math.floor(now/60000),update.update_id)
     ]);
-    if(initial[0].results.length)return new Response('OK');
-    if(!initial.at(-1).results.length)return new Response('OK');
+    if(initial[0].results.length)return new Response(mini?'Already submitted':'OK',{status:mini?409:200});
+    if(!initial.at(-1).results.length)return new Response(mini?'Rate limited':'OK',{status:mini?429:200});
     const replies=[],cosmetic=[];db.begin();
     if(admin) {
       const {registered,subscribed,eligible,stored_language,stored_manual}=await db.one(`SELECT COUNT(*) AS registered,
@@ -199,7 +211,9 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
       const fsm=initial[2].results[0];
       db.preloaded={id,user:initial[3].results[0]||null,state:fsm?{state:fsm.state,...JSON.parse(fsm.data)}:{}};
       const deleted=initial[1].results[0];
+      if(mini&&!validTimezoneSession(db.preloaded.state,db.preloaded.user,mini,now))return new Response('Expired selection',{status:409});
       if(deleted) {
+        if(mini&&mini.authDate<=deleted.deleted_at)return new Response('Expired selection',{status:409});
         if(!m.date||m.date<=deleted.deleted_at)return new Response('OK');
         if(!db.preloaded.user&&!/^\/start(?:@\w+)?(?:\s|$)/.test(m.text||'')&&!fsm)return new Response('OK');
       }
@@ -232,6 +246,7 @@ export async function dispatchTask(env,task) {
 export default {
   async fetch(request,env) {
     const path=new URL(request.url).pathname;
+    if(path==='/api/timezone'&&request.method==='POST')return timezoneConfirmation(request,env,Date.now(),telegram,task=>dispatchTask(env,task));
     if(path==='/health'&&request.method==='GET') {
       try {return Response.json({service:'tgbot-smoke',ready:!!env.BOT_TOKEN&&!!env.WEBHOOK_SECRET,active:await new Database(env.DB).active()});}
       catch{return new Response('Unavailable',{status:503});}

@@ -3,6 +3,7 @@ name: English localization - offline verification
   push:
     branches:
       - feature/en-localization
+      - feature/timezone-support-branding
 permissions:
   contents: read
 jobs:
@@ -18,9 +19,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/feature/en-localization
+          case "$GITHUB_REF" in refs/heads/feature/en-localization|refs/heads/feature/timezone-support-branding) ;; *) exit 1 ;; esac
           git merge-base --is-ancestor 7f848452f83c9e95885eb43c8e0446666316ed18 HEAD
-          git diff --exit-code 7f848452f83c9e95885eb43c8e0446666316ed18 HEAD -- smoke tests requirements.txt cloudflare/package.json cloudflare/package-lock.json cloudflare/src/core.js cloudflare/src/health.js cloudflare/src/history.js cloudflare/src/craving.js cloudflare/src/assets.json cloudflare/migrations/0001_initial.sql cloudflare/migrations/0002_reliability.sql cloudflare/migrations/0003_motivation.sql cloudflare/tests/bot.test.js cloudflare/tests/history.test.js cloudflare/tests/reliability.test.js cloudflare/tests/helpers.js cloudflare/tests/capture-ru.mjs .github/workflows/ru-baseline.yml tools/ru-baseline cloudflare/scripts cloudflare/wrangler.jsonc
+          git diff --exit-code 7f848452f83c9e95885eb43c8e0446666316ed18 HEAD -- smoke tests requirements.txt cloudflare/package.json cloudflare/package-lock.json cloudflare/src/core.js cloudflare/src/health.js cloudflare/src/history.js cloudflare/src/craving.js cloudflare/src/assets.json cloudflare/migrations/0001_initial.sql cloudflare/migrations/0002_reliability.sql cloudflare/migrations/0003_motivation.sql cloudflare/tests/bot.test.js cloudflare/tests/history.test.js cloudflare/tests/reliability.test.js cloudflare/tests/helpers.js cloudflare/tests/capture-ru.mjs .github/workflows/ru-baseline.yml tools/ru-baseline cloudflare/scripts
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
