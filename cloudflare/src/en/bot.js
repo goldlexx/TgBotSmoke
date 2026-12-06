@@ -49,7 +49,7 @@ const notificationSummary=user=>`🔔 Subscription: <b>${user.enabled?"enabled":
   `🕒 ${user.enabled?"Report time":"Preferred time"}: ${user.report_time}\n🌍 Time zone: ${esc(zoneLabel(user.timezone))}`;
 
 export async function handleUpdate(update,db,env,now,api,context) {
-  const cb=update.callback_query,m=cb?.message||updatlocalizeValidation(e.message);
+  const cb=update.callback_query,m=cb?.message||update.message;
   if(!m||m.chat.type!=='private') return;
   const id=(cb?.from||m.from).id,botId=Number(env.BOT_TOKEN.split(':')[0]);
   let {data,user}=context;

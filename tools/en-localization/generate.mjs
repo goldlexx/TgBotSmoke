@@ -79,7 +79,7 @@ function generate(sources,catalog){
     const routeEnd=code.indexOf("\n  if(data.state==='Form:value')",routeStart);check(routeEnd>routeStart,"Menu route end missing");
     code=code.slice(0,routeStart)+code.slice(routeStart,routeEnd).replaceAll("RECOVERY_LABEL","RU_RECOVERY_LABEL").replaceAll("A.MENU_LABELS","RU_A.MENU_LABELS")+code.slice(routeEnd);
     // DB and shared history validation errors retain the same class and original Russian message.
-    code=code.replaceAll("e.message","localizeValidation(e.message)");
+    code=code.replace(/\be\.message\b/g,"localizeValidation(e.message)");
    }
    outputs["cloudflare/src/en/"+file]=file==="assets.json"?code:header+code;
  }
