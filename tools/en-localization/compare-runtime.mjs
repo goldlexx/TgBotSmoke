@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const [ruPath,enPath,outPath]=process.argv.slice(2);
+const ru=JSON.parse(readFileSync(ruPath)),en=JSON.parse(readFileSync(enPath));
+function normalize(records){
+  const nonces=new Map();
+  return records.map(r=>JSON.parse(JSON.stringify(r,(k,v)=>typeof v==='string'&&(k==='callback_data'||k==='step')?v.replace(/\b[a-f0-9]{32}\b/g,m=>{if(!nonces.has(m))nonces.set(m,'NONCE_'+(nonces.size+1));return nonces.get(m);}):v)));
+}
+const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const r=normalize(ru.records),e=normalize(en.records);
+assert.equal(ru.status,'complete');assert.equal(en.status,'complete');
+assert.deepEqual(ru.counts,{api_calls:467,send_messages:246});
+assert.deepEqual(en.counts,ru.counts);
+assert.deepEqual(en.coverage,ru.coverage);
+// SHA-256 of all 467 normalized calls in the independently accepted runtime artifact,
+// including the exact 246 message payloads; only random form nonces are substituted.
+const expected='48a2318cf44cfefda1d105663cb7952f8292da1d5d0908f73e8fbbce022a9eba';
+const actual=hash(r);assert.equal(actual,expected,'Russian runtime differs from approved reference');
+function structural(record){
+  const v=structuredClone(record);
+  if(v.method==='sendMessage'){
+    delete v.body.text;
+    for(const row of [...(v.body.reply_markup?.inline_keyboard??[]),...(v.body.reply_markup?.keyboard??[])])for(const button of row)delete button.text;
+  }
+  return v;
+}
+const html=s=>s.match(/<\/?[A-Za-z][^>]*>/g)??[];
+const numbers=s=>s.match(/\d+(?:[.,]\d+)*/g)??[];
+const linebreaks=s=>s.match(/\n+/g)??[];
+const emojis=s=>s.match(/\p{Extended_Pictographic}\uFE0F?/gu)??[];
+let messages=0,buttons=0;
+for(let i=0;i<r.length;i++){
+  const a=r[i],b=e[i],context=a.scenario+'/'+a.step+' #'+a.order;
+  assert.deepEqual(structural(b),structural(a),'API shape/callback mismatch: '+context);
+  if(a.method==='sendMessage'){
+    messages++;
+    assert.doesNotMatch(b.body.text,/[А-Яа-яЁё]/,context);
+    assert.deepEqual(html(b.body.text),html(a.body.text),'HTML mismatch: '+context);
+    assert.deepEqual(numbers(b.body.text),numbers(a.body.text),'Numeric token mismatch: '+context);
+    assert.deepEqual(linebreaks(b.body.text),linebreaks(a.body.text),'Linebreak mismatch: '+context);
+    assert.deepEqual(emojis(b.body.text),emojis(a.body.text),'Emoji mismatch: '+context);
+    for(const row of [...(b.body.reply_markup?.inline_keyboard??[]),...(b.body.reply_markup?.keyboard??[])])for(const button of row){buttons++;assert.doesNotMatch(button.text,/[А-Яа-яЁё]/,context);}
+  }
+}
+const result={status:'PASS',approved_ru_sha256:expected,current_ru_sha256:actual,api_calls:r.length,ru_messages:messages,en_messages:messages,english_button_labels_checked:buttons,coverage:{tips:en.coverage.tips.length,recoveryStages:en.coverage.recoveryStages.length,healthSources:en.coverage.healthSources.length},callback_data:'Identical except random nonces',html_numbers_linebreaks_emoji:'PASS',mixed_language:'None in text or button labels'};
+writeFileSync(outPath,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));
