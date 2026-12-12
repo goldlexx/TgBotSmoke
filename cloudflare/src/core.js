@@ -168,7 +168,7 @@ function goal(seconds) {
     `До рубежа — <b>${left<3600?'меньше часа':compactDuration(left,true)}</b>`].join('\n');
 }
 const series=seconds=>`<b>${seriesDuration(seconds)} без сигарет</b>`;
-function totals(s) {
+export function totals(s) {
   const money=Object.entries(s.money).map(([currency,value])=>`≈${integer(value)} ${esc(currencySymbol(currency))}`).join(' + ');
   const cigarettes=s.cigarettes.toDecimalPlaces(0,Decimal.ROUND_HALF_UP);
   return [`🚬 Не выкурено: <b>≈${integer(cigarettes)} ${cigaretteWord(cigarettes.mod(100).toNumber())}</b>`,
@@ -214,7 +214,7 @@ export function awardsReport(seconds,earned) {
   const label=d=>`${d===1?'24 часа':daysText(d)} — ${awards[d][1]}`;
   return ['🏆 <b>Твои достижения</b>',`<b>${received.length} из ${milestones.length} наград</b>`,
     bar(percent,Math.round(received.length*10/milestones.length)),
-    'Достигнутые рубежи сохраняются после срыва.',
+    'Достижения относятся к текущей серии.',
     received.length?`✅ <b>Полученные награды</b>\n${received.map(d=>`${awards[d][0]} ${label(d)}`).join('\n')}`:'',
     future.length?`🎯 <b>Впереди</b>\n${future.map((d,i)=>`🔒 ${i?label(d):`<b>${label(d)}</b>`}`).join('\n')}`:'🎉 Коллекция собрана!',
     future.length?`🎁 До следующей награды — <b>${compactDuration(future[0]*day-seconds,true)}</b>`:''
@@ -240,7 +240,7 @@ export function methodologyReport(detailed=false) {
     'Сэкономлено ≈ не выкурено × цена пачки / сигарет в пачке. Суммы в разных валютах показываем отдельно.',
     'Свободное время ≈ не выкурено × минуты на перекур.',
     'Эквивалент жизни ≈ не выкурено × 20 минут. '+A.MODEL_NOTE+` <a href="${A.ADDICTION}">Исследование</a>`,
-    'Итоги складываются из всех бездымных периодов. Промежутки срыва исключены. Изменение настроек пересчитывает текущую серию. Сигареты и деньги округляются при показе.',
+    'Прогресс отражает только текущую серию. Завершённые серии доступны в истории прогресса. Изменение настроек пересчитывает текущую серию. Сигареты и деньги округляются при показе.',
     'Шкала показывает долю пути от предыдущего рубежа до следующего. При достижении рубежа начинается новый отрезок.'
   ].join('\n\n');
 }
