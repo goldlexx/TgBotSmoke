@@ -1,7 +1,7 @@
 // GENERATED from the approved catalogs and control commit; do not edit by hand.
 import {
   A,esc,minute,stamp,local,parseDate,parseField,numeric,calculate,morningReport,seriesDuration,cigaretteWord,
-  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,
+  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,milestones,
   dateLabel,zoneLabel,cities,currencySymbol,DEFAULTS,PRIVACY,RECOVERY_LABEL,ValidationError
 } from './core.js';
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
@@ -67,12 +67,19 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const cancel=async()=>{
     if(!user)return welcome();
+    if(data.state==='Form:clearHistory'){await clear();return showSettings();}
     if(data.mode==='history')return exitHistory();
     if(data.mode==='edit'||(data.mode==='notify'&&!data.offer)||data.fromAbout)return leaveSettingsForm("Input canceled.");
     await clear();return send("Input canceled.",menu());
   };
+  const clearHistoryPrompt=async()=>{
+    const rows=await db.streaks(id);
+    if(!rows.some(row=>row.end))return showSettings();
+    await save({state:'Form:clearHistory',nonce:nonce(),streak_id:rows.at(-1).id});
+    return send("Clear progress history? Completed streaks will be permanently deleted. Your current streak and settings will stay unchanged.",buttons([pick("Clear history",'clearHistory')],[pick("Cancel",'cancel')]));
+  };
   const stats=async()=>calculate((await db.streaks(id)).filter(row=>!row.end),now);
-  const earned=async()=>{const {current_seconds}=await stats();return new Set([1,3,7,14,30,60,90,180,365].filter(days=>days*86400<=current_seconds));};
+  const earned=async()=>{const {current_seconds}=await stats();return new Set(milestones.filter(days=>days*86400<=current_seconds));};
   const progressLink=[[A.MENU_LABELS[0],'progress']];
   const methodLink=[["ℹ️ How we calculate",'report:methodology']];
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
@@ -120,7 +127,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     return send(`📅 <b>${series?"Progress history":"Lapses"}</b>\n\n${totalsText}${text||(series?"No streaks yet.":"No lapses recorded.")}`+
       (last?`\n\nPage ${page+1} of ${last+1}`:''),buttons(
       ...(!series?itemsOnPage.map(({row,index})=>[[`Open lapse #${index+1}`,`history:episode:${row.id}`]]):[]),
-      ...(controls.length?[controls]:[]),...(series?[[['Edit past records','history']]]:[]),[["Back",series?'settings':'history:series:0']]));
+      ...(controls.length?[controls]:[]),...(series?[[["Clear history",'history:clear']]]:[]),...(series?[[['Edit past records','history']]]:[]),[["Back",series?'settings':'history:series:0']]));
   };
   const episode=async(key,notice='')=>{
     const rows=await db.streaks(id);
@@ -424,6 +431,10 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(choice==='cancel') {await remove();return cancel();}
       if(choice==='back') {await remove();return back();}
       if(choice==='home') {await remove();return home();}
+      if(data.state==='Form:clearHistory'&&choice==='clearHistory'){
+        const ok=await db.clearHistory(id,data.streak_id,now);
+        await clear();await remove();return showSettings(ok?"History cleared.":"Streak changed. Open history again.");
+      }
       if(data.state==='Form:welcome'&&!user&&choice==='begin') {
         await remove();return step({mode:'register',field:'start',draft:{...DEFAULTS}});
       }
@@ -475,6 +486,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(!user) return send("Use /start first.");
     if(action==='settings') {await clear();return showSettings();}
     if(action==='delete')return deletePrompt(true);
+    if(action==='history:clear')return clearHistoryPrompt();
     if(action==='settings:history') {if(data.state)await clear();return showHistory('settings');}
     if(action==='settings:habit') {if(data.state)await clear();return showHabit();}
     if(action==='settings:about') {if(data.state)await clear();return showAbout();}
@@ -572,7 +584,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(!data.nonce)await save({...data,nonce:nonce()});
     return text?accept(text):prompt("Enter a text response or choose an answer button.");
   }
-  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete')return send("Choose an action using a button or type /cancel.");
+  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete'||data.state==='Form:clearHistory')return send("Choose an action using a button or type /cancel.");
   if(data.mode==='history')return send("Choose an action using a button or type /cancel.");
   if(data.state==='Form:register')return send("Continue registration: /start.");
   if(data.state==='Form:welcome'&&!user)return welcome();
