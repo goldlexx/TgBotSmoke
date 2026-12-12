@@ -264,6 +264,17 @@
           "  `${row.end?\"⚪ <b>Completed streak</b>\":\"🟢 <b>Current streak</b>\"}\\n<b>${elapsed(row.start,row.end||now)}</b>\\n${date(row.start,zone)} → ${row.end?date(row.end,zone):\"now\"}\\n${totals(calculate([row],now))}`;"
         ]
       }
+    ],
+    "cloudflare/src/en/catalog.js": [
+      {
+        "at": 107,
+        "before": [
+          "export const localizeValidation = message => validation.get(message) ?? message;"
+        ],
+        "after": [
+          "export const localizeValidation = message => message === 'Дата и время не могут быть в будущем.' ? 'The date and time cannot be in the future.' : validation.get(message) ?? message;"
+        ]
+      }
     ]
   }
 }
