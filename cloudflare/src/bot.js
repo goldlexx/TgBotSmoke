@@ -258,6 +258,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       const question=field==='start'?(mode==='history'?'Когда началось отслеживание?':'Когда была последняя сигарета?'):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput)+(zone&&(mode!=='register'||date_final)?`\nЧасовой пояс: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick('Сейчас','vСейчас'),pick('Сегодня','today')],[pick('Вчера','yesterday')],[pick('Указать дату и время','manual')]];
+      if(mode==='lapse'&&data.quick&&!input)rows.push([pick('Подробности срыва','details')]);
     }else if(field==='timezone') {
       if(input)text='Введи название города (например, Берлин) или часовой пояс (например, Asia/Tokyo).';
       else rows=[...timezones.map((value,i)=>[pick(zoneChoice(value,now),'z'+i)]),[pick('Другой город','manual')]];
@@ -294,12 +295,17 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     await save({...data,began,last,count,nonce:nonce(),state:'Form:confirm',mode:'lapse'});
     return send(`Записать срыв?${count===null?'':`\n🚬 Сигарет: ${count}`}\nПервая: ${dateLabel(began,data.timezone)}\nПоследняя: ${dateLabel(last,data.timezone)}\n\nС последней сигареты начнётся новая серия.`,buttons([['Подтвердить срыв',`lapse:confirm:${data.nonce}`]],nav()));
   };
+  const quickLapse=async(last)=>{
+    const rows=await db.streaks(id),active=rows.at(-1);
+    if(active.id!==data.streak_id)throw new ValidationError("Серия изменилась. Открой отметку срыва заново.");
+    if(rows.length>1&&minute(last)===minute(active.start))throw new ValidationError("Срыв на это время уже записан. Исправить его можно в истории.");
+    await db.lapse(id,data.streak_id,last,last,now,null);
+    await clear();
+    return send(`✅ <b>Новый отсчёт запущен!</b>\n\n🚭 ${seriesDuration((await stats()).current_seconds)}\n\nИстория и достижения сохранены. Продолжаем!`,buttons(progressLink,[["Исправить запись",'history:episode:'+active.id]]));
+  };
   const lapsePrompt=async()=>{
     const active=(await db.streaks(id)).at(-1);
-    await save({state:'Form:lapse',mode:'lapse',timezone:user.timezone,streak_id:active.id,nonce:nonce()});
-    return send('Один срыв — не конец отказа. Всё, чего удалось добиться раньше, остаётся частью твоего пути.',buttons(
-      [['🚬 Одна сигарета сейчас',`lapse:now:${data.nonce}`]],
-      [['Указать другое время или количество',`lapse:other:${data.nonce}`]],nav()));
+    return step({mode:'lapse',field:'lapse_last',quick:true,timezone:user.timezone,streak_id:active.id});
   };
   const later=async()=>{
     const offer=data.offer;
@@ -322,6 +328,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     }
     if(mode==='notify')return data.offer?later():leaveSettingsForm();
     if(mode==='lapse') {
+      if(data.quick) {await clear();return progress();}
       const previous={lapse_count:'lapse_begin',lapse_last:'lapse_count'}[field];
       if(data.state==='Form:confirm'&&field)return step({...data,input:undefined,relative_date:undefined});
       return previous?step({...data,field:previous}):lapsePrompt();
@@ -394,6 +401,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
         await clear();return send('Сохранено.',buttons(settingsBack));
       }
       if(mode==='lapse') {
+        if(data.quick&&field==='lapse_last')return await quickLapse(parseDate(dateValue(zone),zone,now));
         if(field==='lapse_begin') {
           const began=parseDate(dateValue(zone),zone,now),active=(await db.streaks(id)).at(-1);
           if(minute(began)<minute(active.start))throw new ValidationError('Первая сигарета не может быть раньше начала текущей серии.');
@@ -446,6 +454,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
         }catch(e) {if(!(e instanceof ValidationError))throw e;await clear();return send(esc(e.message),buttons([['📅 История','history']]));}
       }
       if(data.state!=='Form:value')return;
+      if(choice==='details'&&data.mode==='lapse'&&data.quick) {await remove();return step({...data,quick:false,field:'lapse_begin',input:undefined,relative_date:undefined});}
       if(choice==='manual') {await remove();return step({...data,input:true});}
       if(choice==='today'||choice==='yesterday') {
         if(!['start','lapse_begin','lapse_last'].includes(data.field))return;

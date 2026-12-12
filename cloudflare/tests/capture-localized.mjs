@@ -21,6 +21,7 @@ const catalog=JSON.parse(readFileSync(new URL('../../tools/en-localization/regis
 const literalMap=new Map(catalog.entries.filter(e=>e.translation_policy==='translate'&&!e.placeholders.length).map(e=>[e.original_ru,e.translation_template_en]));
 function labelFor(value) {
   if(!english||typeof value!=='string')return value;
+  if(value==='Подробности срыва')return 'Lapse details';
   if(literalMap.has(value))return literalMap.get(value);
   if(value.startsWith('Источник · '))return 'Source · '+labelFor(value.slice('Источник · '.length));
   const lapse=/^Открыть срыв №(\d+)$/.exec(value);
@@ -198,7 +199,7 @@ async function run() {
   await withCase('history-lapse-edit-delete', async c => {
     await c.seed(); await c.text(A.MENU_LABELS[0]); await c.click('📅 История');
     snapshot('empty-history','Срывов не зарегистрировано'); await c.click('Серии без сигарет'); await c.click('Назад');
-    await c.click('📝 Отметить срыв'); await c.click('Указать другое время или количество');
+    await c.click('📝 Отметить срыв'); await c.click('Подробности срыва');
     await c.text('15.11.2026 19:00'); await c.click('3'); await c.text('15.11.2026 18:00');
     snapshot('invalid-lapse-date','не раньше первой'); await c.text('15.11.2026 20:00');
     const confirmation = getButton('Подтвердить срыв'); await c.click('Подтвердить срыв');

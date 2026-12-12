@@ -215,17 +215,17 @@ test('webhook onboarding updates /admin counts only after opt-in and deduplicate
   await send(701,'/admin');
   assert.match(replies.at(-1).text,/Завершили регистрацию: 1\n🔔 Включили уведомления: 1\n📨 Могут получать автоматические отчёты: 1/);
 });
-test('confirmed lapse is idempotent across Telegram redeliveries and distinct duplicate callbacks',async()=>{
+test('quick lapse is idempotent across Telegram redeliveries and distinct duplicate callbacks',async()=>{
   const {db,env}=database();await active(db);await db.register(105,105,profile,now-86400000);const api=async()=>{};
   await webhook(request(callback(105,1011,'lapse')),env,now,api);
-  const choice=(await db.state(105,123456)).nonce;
-  await webhook(request(callback(105,1012,'lapse:now:'+choice,now+11000)),env,now+11000,api);
-  assert.equal((await db.streaks(105)).length,1);
-  const nonce=(await db.state(105,123456)).nonce,u=callback(105,1013,'lapse:confirm:'+nonce,now+22000);
-  await webhook(request(u),env,now+22000,api);await webhook(request(u),env,now+33000,api);
-  await webhook(request(callback(105,1014,'lapse:confirm:'+nonce,now+44000)),env,now+44000,api);
+  const choice=(await db.state(105,123456)).nonce,action='f:'+choice+':vСейчас';
+  const u=callback(105,1012,action,now+11000);
+  await webhook(request(u),env,now+11000,api);
   assert.equal((await db.streaks(105)).length,2);
-  assert.equal((await db.streaks(105))[0].lapse_count,1);
+  await webhook(request(u),env,now+22000,api);
+  await webhook(request(callback(105,1013,action,now+33000)),env,now+33000,api);
+  assert.equal((await db.streaks(105)).length,2);
+  assert.equal((await db.streaks(105))[0].lapse_count,null);
 });
 
 test('a milestone is celebrated at the first morning after reaching it and once across series',async()=>{

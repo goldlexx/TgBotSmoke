@@ -251,7 +251,7 @@ test('all eight screens, emitted button links and account setup work end to end'
   await send(A.MENU_LABELS[3]);assert.match(last.text,/Что сейчас происходит/);
   await click('✅ Отпустило');assert.match(last.text,/Продолжай в своём темпе/);
   await click('Хочу закурить');await click('📝 Отметить срыв');
-  await click('Указать другое время или количество');
+  await click('Подробности срыва');
   await send('15.11.2026 19:00');await click('3');await send('15.11.2026 18:00');
   assert.match(last.text,/не раньше первой/);
   await send('15.11.2026 20:00');
@@ -350,7 +350,7 @@ test('new and legacy menu and report buttons route to real screens',async()=>{
   await chat.click('📊 Подробная статистика');assert.match(chat.last().text,/Подробная статистика/);
   await chat.click('ℹ️ Как считаем');await chat.click('📖 Подробнее и источники');assert(chat.last().text.includes(A.ADDICTION));
   await chat.click('📊 Мой прогресс');await chat.click('📝 Отметить срыв');
-  assert.equal((await db.state(590,123456)).state,'Form:lapse');await chat.click('Отмена');
+  assert.equal((await db.state(590,123456)).state,'Form:value');await chat.click('Отмена');
   for(const label of [RECOVERY_LABEL,A.MENU_LABELS[1]]) {
     await chat.send(label);assert.match(chat.last().text,/Восстановление организма/);
     await chat.click('🔬 Подробнее и источники');
@@ -540,4 +540,29 @@ test('webhook secret, inactive gate, locks and duplicate updates',async()=>{
   await db.run("UPDATE cloud_control SET value='1' WHERE key='active'");
   await db.run('DELETE FROM user_locks');await db.run('INSERT INTO webhook_updates(update_id,created_at) VALUES (?,?)',1,stamp(now));
   assert.equal((await worker.fetch(request('test-secret'),env)).status,200);
+});
+
+
+test('quick lapse accepts date immediately, rejects future, preserves history and avoids duplicate',async()=>{
+  const {db,env}=database(),id=596;
+  await db.register(id,id,period(9*86400),now);
+  const chat=conversation(db,env,id);
+  await chat.cb('lapse');
+  const stale=chat.button('Сейчас');
+  await chat.send('01.01.9999 10:00');
+  assert.match(chat.last().text,/Дата и время не могут быть в будущем/);
+  assert.equal((await db.streaks(id)).length,1);
+  await chat.send('15.11.2026 20:00');
+  assert.match(chat.last().text,/Новый отсчёт запущен/);
+  const [closed,active]=await db.streaks(id);
+  assert.equal(closed.lapse_count,null);
+  assert.equal(closed.end,stamp(Date.parse('2026-11-15T17:00Z')));
+  assert.equal(active.start,closed.end);
+  await chat.cb(stale);
+  assert.equal((await db.streaks(id)).length,2);
+  await chat.cb('lapse');await chat.send('15.11.2026 20:00');
+  assert.match(chat.last().text,/уже записан/);
+  assert.equal((await db.streaks(id)).length,2);
+  await chat.click('Сейчас');
+  assert.equal((await db.streaks(id)).length,3);
 });

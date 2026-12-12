@@ -250,6 +250,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       const question=field==='start'?(mode==='history'?"When did tracking begin?":"When was your last cigarette?"):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput)+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick("Now",'vСейчас'),pick("Today",'today')],[pick("Yesterday",'yesterday')],[pick("Enter date and time",'manual')]];
+      if(mode==='lapse'&&data.quick&&!input)rows.push([pick("Lapse details",'details')]);
     }else if(field==='timezone') {
       if(input)text="Enter a city name (for example, Berlin) or a time zone (for example, Asia/Tokyo).";
       else rows=[...timezones.map((value,i)=>[pick(zoneChoice(value,now),'z'+i)]),[pick("Another city",'manual')]];
@@ -286,12 +287,17 @@ export async function handleUpdate(update,db,env,now,api,context) {
     await save({...data,began,last,count,nonce:nonce(),state:'Form:confirm',mode:'lapse'});
     return send(`Log a lapse?${count===null?'':`\n🚬 Cigarettes: ${count}`}\nFirst: ${dateLabel(began,data.timezone)}\nLast: ${dateLabel(last,data.timezone)}\n\nYour new streak will start from the last cigarette.`,buttons([["Confirm lapse",`lapse:confirm:${data.nonce}`]],nav()));
   };
+  const quickLapse=async(last)=>{
+    const rows=await db.streaks(id),active=rows.at(-1);
+    if(active.id!==data.streak_id)throw new ValidationError("Your streak has changed. Open lapse logging again.");
+    if(rows.length>1&&minute(last)===minute(active.start))throw new ValidationError("A lapse is already recorded at this time. Open history to edit it.");
+    await db.lapse(id,data.streak_id,last,last,now,null);
+    await clear();
+    return send(`✅ <b>New streak started!</b>\n\n🚭 ${seriesDuration((await stats()).current_seconds)}\n\nYour history and achievements are preserved.`,buttons(progressLink,[["Edit lapse",'history:episode:'+active.id]]));
+  };
   const lapsePrompt=async()=>{
     const active=(await db.streaks(id)).at(-1);
-    await save({state:'Form:lapse',mode:'lapse',timezone:user.timezone,streak_id:active.id,nonce:nonce()});
-    return send("One lapse doesn't mean your quit attempt is over. Everything you've achieved so far remains part of your journey.",buttons(
-      [["🚬 One cigarette just now",`lapse:now:${data.nonce}`]],
-      [["Enter a different time or quantity",`lapse:other:${data.nonce}`]],nav()));
+    return step({mode:'lapse',field:'lapse_last',quick:true,timezone:user.timezone,streak_id:active.id});
   };
   const later=async()=>{
     const offer=data.offer;
@@ -314,6 +320,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     }
     if(mode==='notify')return data.offer?later():leaveSettingsForm();
     if(mode==='lapse') {
+      if(data.quick) {await clear();return progress();}
       const previous={lapse_count:'lapse_begin',lapse_last:'lapse_count'}[field];
       if(data.state==='Form:confirm'&&field)return step({...data,input:undefined,relative_date:undefined});
       return previous?step({...data,field:previous}):lapsePrompt();
@@ -386,6 +393,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
         await clear();return send("Saved.",buttons(settingsBack));
       }
       if(mode==='lapse') {
+        if(data.quick&&field==='lapse_last')return await quickLapse(parseDate(dateValue(zone),zone,now));
         if(field==='lapse_begin') {
           const began=parseDate(dateValue(zone),zone,now),active=(await db.streaks(id)).at(-1);
           if(minute(began)<minute(active.start))throw new ValidationError("The first cigarette cannot be earlier than the start of your current streak.");
@@ -438,6 +446,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
         }catch(e) {if(!(e instanceof ValidationError))throw e;await clear();return send(esc(localizeValidation(e.message)),buttons([["📅 History",'history']]));}
       }
       if(data.state!=='Form:value')return;
+      if(choice==='details'&&data.mode==='lapse'&&data.quick) {await remove();return step({...data,quick:false,field:'lapse_begin',input:undefined,relative_date:undefined});}
       if(choice==='manual') {await remove();return step({...data,input:true});}
       if(choice==='today'||choice==='yesterday') {
         if(!['start','lapse_begin','lapse_last'].includes(data.field))return;

@@ -73,7 +73,7 @@ export function parseDate(text,zone,now=Date.now(),provisional=false) {
     try { ms=Number(p.toZonedDateTime(zone,{disambiguation:'reject'}).epochMilliseconds); }
     catch { throw new ValidationError('Время отсутствует или неоднозначно из-за перевода часов. Выбери другое время или укажи смещение, например +0200 или +0100.'); }
   }
-  if(minute(ms)>minute(now)) throw new ValidationError('Последняя сигарета не может быть в будущем.');
+  if(minute(ms)>minute(now)) throw new ValidationError('Дата и время не могут быть в будущем.');
   return stamp(ms);
 }
 export function numeric(text,lower,upper,integer=false) {
