@@ -1,6 +1,6 @@
 import {
   A,esc,minute,stamp,local,parseDate,parseField,numeric,calculate,morningReport,seriesDuration,cigaretteWord,
-  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,
+  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,milestones,
   dateLabel,zoneLabel,cities,currencySymbol,DEFAULTS,PRIVACY,RECOVERY_LABEL,ValidationError
 } from './core.js';
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
@@ -75,12 +75,19 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   };
   const cancel=async()=>{
     if(!user)return welcome();
+    if(data.state==='Form:clearHistory'){await clear();return showSettings();}
     if(data.mode==='history')return exitHistory();
     if(data.mode==='edit'||(data.mode==='notify'&&!data.offer)||data.fromAbout)return leaveSettingsForm('Ввод отменён.');
     await clear();return send('Ввод отменён.',menu());
   };
+  const clearHistoryPrompt=async()=>{
+    const rows=await db.streaks(id);
+    if(!rows.some(row=>row.end))return showSettings();
+    await save({state:'Form:clearHistory',nonce:nonce(),streak_id:rows.at(-1).id});
+    return send("Очистить историю прогресса? Завершённые серии будут удалены без возможности восстановления. Текущая серия и настройки сохранятся.",buttons([pick("Очистить историю",'clearHistory')],[pick("Отмена",'cancel')]));
+  };
   const stats=async()=>calculate((await db.streaks(id)).filter(row=>!row.end),now);
-  const earned=async()=>{const {current_seconds}=await stats();return new Set([1,3,7,14,30,60,90,180,365].filter(days=>days*86400<=current_seconds));};
+  const earned=async()=>{const {current_seconds}=await stats();return new Set(milestones.filter(days=>days*86400<=current_seconds));};
   const progressLink=[[A.MENU_LABELS[0],'progress']];
   const methodLink=[['ℹ️ Как считаем','report:methodology']];
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
@@ -128,7 +135,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     return send(`📅 <b>${series?'История прогресса':'Срывы'}</b>\n\n${totalsText}${text||(series?'Пока нет серий.':'Срывов не зарегистрировано.')}`+
       (last?`\n\nСтраница ${page+1} из ${last+1}`:''),buttons(
       ...(!series?itemsOnPage.map(({row,index})=>[[`Открыть срыв №${index+1}`,`history:episode:${row.id}`]]):[]),
-      ...(controls.length?[controls]:[]),...(series?[[['Исправить прошлые записи','history']]]:[]),[['Назад',series?'settings':'history:series:0']]));
+      ...(controls.length?[controls]:[]),...(series?[[["Очистить историю",'history:clear']]]:[]),...(series?[[['Исправить прошлые записи','history']]]:[]),[['Назад',series?'settings':'history:series:0']]));
   };
   const episode=async(key,notice='')=>{
     const rows=await db.streaks(id);
@@ -432,6 +439,10 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       if(choice==='cancel') {await remove();return cancel();}
       if(choice==='back') {await remove();return back();}
       if(choice==='home') {await remove();return home();}
+      if(data.state==='Form:clearHistory'&&choice==='clearHistory'){
+        const ok=await db.clearHistory(id,data.streak_id,now);
+        await clear();await remove();return showSettings(ok?"История очищена.":"Серия изменилась. Открой историю заново.");
+      }
       if(data.state==='Form:welcome'&&!user&&choice==='begin') {
         await remove();return step({mode:'register',field:'start',draft:{...DEFAULTS}});
       }
@@ -483,6 +494,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     if(!user) return send('Сначала /start.');
     if(action==='settings') {await clear();return showSettings();}
     if(action==='delete')return deletePrompt(true);
+    if(action==='history:clear')return clearHistoryPrompt();
     if(action==='settings:history') {if(data.state)await clear();return showHistory('settings');}
     if(action==='settings:habit') {if(data.state)await clear();return showHabit();}
     if(action==='settings:about') {if(data.state)await clear();return showAbout();}
@@ -580,7 +592,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     if(!data.nonce)await save({...data,nonce:nonce()});
     return text?accept(text):prompt('Нужен текст или кнопка с ответом.');
   }
-  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete')return send('Выбери действие кнопкой или напиши /cancel.');
+  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete'||data.state==='Form:clearHistory')return send('Выбери действие кнопкой или напиши /cancel.');
   if(data.mode==='history')return send('Выбери действие кнопкой или напиши /cancel.');
   if(data.state==='Form:register')return send('Продолжить регистрацию: /start.');
   if(data.state==='Form:welcome'&&!user)return welcome();
