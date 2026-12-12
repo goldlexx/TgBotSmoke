@@ -30,23 +30,34 @@ function dialog(db,env,id) {
   return {cb,button,press:label=>cb(button(label)),text:text=>send(message(id,++seq,text)),result:()=>last.text};
 }
 
-test('history opens from progress, separates first and current series, and pages both lists',async()=>{
+test('history is hidden until a lapse, pages completed streaks and clears without touching the current streak',async()=>{
   const {db,env}=database();const id=810;
   await db.register(id,id,{...profile,start:stamp(Math.floor(now/60000)*60000-22*day)},now);
   const chat=dialog(db,env,id);
-  await chat.text('/start');await chat.press('📅 История');
-  assert.match(chat.result(),/Текущая серия:<\/b> 22 дня/);
-  assert.match(chat.result(),/Начало отслеживания:<\/b> 25\.10\.2026, 12:00/);
-  assert.match(chat.result(),/Срывов не зарегистрировано/);
-  await chat.press('Серии без сигарет');assert.match(chat.result(),/Текущая серия<\/b>\n<b>22 дня/);assert.doesNotMatch(chat.result(),/Завершённая серия/);
+  await chat.cb('progress');
+  assert.throws(()=>chat.button('📅 История'));
+  await chat.cb('settings');
+  assert.throws(()=>chat.button('📅 История прогресса'));
   for(let offset=-18;offset<=-3;offset+=3)await addLapse(db,id,offset,offset+1,offset===-18?null:3);
-  await chat.press('Назад');assert.match(chat.result(),/Текущая серия:<\/b> 2 дня/);assert.match(chat.result(),/срывов: <b>6/);
-  await chat.press('Срывы');assert.match(chat.result(),/Срыв №6/);assert.match(chat.result(),/Страница 1 из 2/);
-  await chat.press('→');assert.match(chat.result(),/Срыв №1/);assert.match(chat.result(),/Количество сигарет: не указано/);
+  await chat.cb('settings');await chat.press('📅 История прогресса');
+  assert.match(chat.result(),/Завершённых серий: <b>6/);
+  assert.match(chat.result(),/Страница 1 из 2/);
+  assert.equal((chat.result().match(/Завершённая серия/g)||[]).length,5);
+  assert.doesNotMatch(chat.result(),/Текущая серия/);
+  await chat.press('→');assert.match(chat.result(),/Страница 2 из 2/);
+  assert.match(chat.result(),/Завершённая серия<\/b>\n<b>4 дня/);
+  await chat.press('Исправить прошлые записи');await chat.press('Срывы');
+  await chat.press('→');assert.match(chat.result(),/Срыв №1/);
   await chat.press('Открыть срыв №1');assert.match(chat.result(),/Первая сигарета: 29\.10\.2026/);
-  await chat.press('Назад');assert.match(chat.result(),/Страница 2 из 2/);await chat.press('Назад');
-  await chat.press('Серии без сигарет');assert.match(chat.result(),/Завершённая серия<\/b>\n<b>2 дня/);
-  await chat.press('→');assert.match(chat.result(),/Завершённая серия<\/b>\n<b>4 дня/);
+  const before=await db.streaks(id),user=await db.user(id);
+  await chat.cb('history:series:0');await chat.press('Очистить историю');
+  const stale=chat.button('Очистить историю');await chat.press('Отмена');
+  await chat.cb(stale);assert.deepEqual(await db.streaks(id),before);
+  await chat.cb('history:series:0');await chat.press('Очистить историю');await chat.press('Очистить историю');
+  assert.deepEqual(await db.streaks(id),[before.at(-1)]);
+  assert.deepEqual(await db.user(id),user);
+  assert.throws(()=>chat.button('📅 История прогресса'));
+  await chat.cb('progress');assert.match(chat.result(),/2 дня без сигарет/);
 });
 
 test('episode edit previews old and proposed values, cancels, confirms once and preserves the other episode',async()=>{
@@ -157,7 +168,7 @@ test('webhook history confirmation waits for the Cron lock and cannot duplicate 
   assert.equal((await db.one("SELECT status FROM reports WHERE user_id=? AND local_date='2026-11-16'",id)).status,'sent');
 });
 
-test('collection shows 0/9, 4/9 and 9/9, and a new lapse keeps the complete collection',async()=>{
+test('collection shows 0/9, 4/9 and 9/9, and a new lapse resets the visible collection',async()=>{
   const half=awardsReport(23*86400,new Set([1,3,7,14]));
   assert.match(awardsReport(0,new Set()),/0 из 9 наград[\s\S]+▱{10} <b>0%<\/b>[\s\S]+<b>24 часа — Первый день/);
   assert.match(half,/4 из 9 наград[\s\S]+▰{4}▱{6} <b>44%<\/b>[\s\S]+Полученные награды[\s\S]+<b>30 дней — Месяц[\s\S]+7 дней/);
@@ -165,7 +176,7 @@ test('collection shows 0/9, 4/9 and 9/9, and a new lapse keeps the complete coll
   await db.register(id,id,{...profile,start:at(-400)},now);
   await addLapse(db,id,-1,-1,1);
   assert.deepEqual(new Set((await db.awards(id,now)).map(row=>row.days)),new Set(milestones));
-  const chat=dialog(db,env,id);await chat.cb('awards');assert.match(chat.result(),/9 из 9 наград[\s\S]+▰{10} <b>100%<\/b>[\s\S]+Коллекция собрана/);
-  assert.doesNotMatch(chat.result(),/Впереди|До следующей награды/);
+  const chat=dialog(db,env,id);await chat.cb('awards');assert.match(chat.result(),/1 из 9 наград[\s\S]+Впереди[\s\S]+До следующей награды/);
+  assert.doesNotMatch(chat.result(),/Коллекция собрана/);
   await chat.press('📊 Мой прогресс');assert.match(chat.result(),/Мой прогресс/);
 });
