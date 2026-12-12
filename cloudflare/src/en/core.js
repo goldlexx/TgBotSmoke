@@ -75,7 +75,7 @@ export function parseDate(text,zone,now=Date.now(),provisional=false) {
     try { ms=Number(p.toZonedDateTime(zone,{disambiguation:'reject'}).epochMilliseconds); }
     catch { throw new ValidationError("The time doesn't exist or is ambiguous due to a clock change. Choose a different time or enter an offset, for example +0200 or +0100."); }
   }
-  if(minute(ms)>minute(now)) throw new ValidationError("The last cigarette cannot be in the future.");
+  if(minute(ms)>minute(now)) throw new ValidationError("The date and time cannot be in the future.");
   return stamp(ms);
 }
 export function numeric(text,lower,upper,integer=false) {
