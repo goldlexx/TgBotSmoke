@@ -243,7 +243,9 @@ test('a milestone is celebrated at the first morning after reaching it and once 
   await tick(env,now+7*86400000+1000,api);
   assert.equal(sent.length,2);
   assert.match(sent[1],/Целая неделя без сигарет!/);
-  assert.equal((await db.one('SELECT count(*) AS n FROM reports WHERE milestone=7')).n,2);
+  assert.equal((await db.one('SELECT count(*) AS n FROM reports WHERE milestone=7')).n,1);
+  assert.equal((await db.one('SELECT milestone FROM reports WHERE user_id=? ORDER BY local_date DESC LIMIT 1',110)).milestone,7);
+  assert.equal((await db.one('SELECT count(*) AS n FROM reports WHERE user_id=?',110)).n,2);
 });
 
 test('ambiguous delivery retries the report without the milestone; 429 can still celebrate',async()=>{
