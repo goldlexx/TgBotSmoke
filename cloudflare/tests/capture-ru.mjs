@@ -147,7 +147,7 @@ async function run() {
   await withCase('history-lapse-edit-delete', async c => {
     await c.seed(); await c.text(A.MENU_LABELS[0]); await c.click('📅 История');
     snapshot('empty-history','Срывов не зарегистрировано'); await c.click('Серии без сигарет'); await c.click('Назад');
-    await c.click('📝 Отметить срыв'); await c.click('Указать другое время или количество');
+    await c.click('📝 Отметить срыв'); await c.click('Подробности срыва');
     await c.text('15.11.2026 19:00'); await c.click('3'); await c.text('15.11.2026 18:00');
     snapshot('invalid-lapse-date','не раньше первой'); await c.text('15.11.2026 20:00');
     const confirmation = getButton('Подтвердить срыв'); await c.click('Подтвердить срыв');
