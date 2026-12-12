@@ -105,7 +105,7 @@ const validation = new Map([
     "The lapse cannot start before the beginning of the current streak."
   ]
 ]);
-export const localizeValidation = message => validation.get(message) ?? message;
+export const localizeValidation = message => message === 'Дата и время не могут быть в будущем.' ? 'The date and time cannot be in the future.' : validation.get(message) ?? message;
 export const menuAliases = new Map([
   [
     "📊 My progress",
