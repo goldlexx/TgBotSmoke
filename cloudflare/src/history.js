@@ -1,4 +1,4 @@
-import {seriesDuration,dateLabel,esc,ValidationError,zoneLabel} from './core.js';
+import {seriesDuration,dateLabel,esc,ValidationError,zoneLabel,calculate,totals} from './core.js';
 
 const habitFields=['daily','price','currency','pack','minutes'];
 const date=(value,zone)=>dateLabel(value,zone).replace(' ', ', ');
@@ -54,4 +54,4 @@ export const episodeFields=(begin,last,count,zone)=>[
 export const episodeReport=({first,second,index},zone)=>
   `📅 <b>Срыв №${index+1}</b>\n\n${episodeFields(first.end,second.start,first.lapse_count,zone)}`;
 export const seriesReport=(row,zone,now)=>
-  `${row.end?'⚪ <b>Завершённая серия</b>':'🟢 <b>Текущая серия</b>'}\n<b>${elapsed(row.start,row.end||now)}</b>\n${date(row.start,zone)} → ${row.end?date(row.end,zone):'сейчас'}`;
+  `${row.end?'⚪ <b>Завершённая серия</b>':'🟢 <b>Текущая серия</b>'}\n<b>${elapsed(row.start,row.end||now)}</b>\n${date(row.start,zone)} → ${row.end?date(row.end,zone):'сейчас'}\n${totals(calculate([row],now))}`;
