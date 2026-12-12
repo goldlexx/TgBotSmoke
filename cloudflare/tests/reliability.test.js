@@ -228,7 +228,7 @@ test('quick lapse is idempotent across Telegram redeliveries and distinct duplic
   assert.equal((await db.streaks(105))[0].lapse_count,null);
 });
 
-test('a milestone is celebrated at the first morning after reaching it and once across series',async()=>{
+test('a milestone is celebrated at the first morning after reaching it and once per series',async()=>{
   const {db,env}=database();await active(db);
   const start=stamp(now-7*86400000-6*3600000);
   await db.register(110,110,{...profile,start},now-86400000);
@@ -242,8 +242,8 @@ test('a milestone is celebrated at the first morning after reaching it and once 
   await db.lapse(110,old.id,stamp(now),stamp(now),now,1);
   await tick(env,now+7*86400000+1000,api);
   assert.equal(sent.length,2);
-  assert(!sent[1].includes('🏆'));
-  assert.equal((await db.one('SELECT count(*) AS n FROM reports WHERE milestone=7')).n,1);
+  assert.match(sent[1],/Целая неделя без сигарет!/);
+  assert.equal((await db.one('SELECT count(*) AS n FROM reports WHERE milestone=7')).n,2);
 });
 
 test('ambiguous delivery retries the report without the milestone; 429 can still celebrate',async()=>{
