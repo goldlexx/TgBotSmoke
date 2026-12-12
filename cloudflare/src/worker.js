@@ -43,7 +43,7 @@ async function deliverReport(db,env,candidate,now,api) {
     if(previous&&(!['retry','reserved'].includes(previous.status)||(previous.status==='reserved'&&previous.attempts>=2))) {
       await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',next,id);return;
     }
-    const stats=calculate(streaks,now),attempts=(previous?.attempts||0)+1;
+    const stats=calculate(streaks.filter(row=>!row.end),now),attempts=(previous?.attempts||0)+1;
     const reached=lastMilestone(stats.current_seconds);
     let milestone=null;
     if(reached&&!previous?.milestone&&!rows[3].results.some(row=>row.milestone===reached)) {
