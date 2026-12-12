@@ -55,6 +55,8 @@ async function deliverReport(db,env,candidate,now,api) {
     const report=(u.language==='en'?morningReportEn:morningReport)(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
     // Reservation + retry lease are atomic and survive a terminated invocation.
     await db.batch([
+      // The unique milestone marker belongs to the newest series that reached it; keep old delivery receipts.
+      ...(milestone===null?[]:[db.stmt('UPDATE reports SET milestone=NULL WHERE user_id=? AND milestone=? AND local_date<?',id,milestone,day)]),
       db.stmt("INSERT INTO reports(user_id,local_date,status,created_at,attempts,milestone) VALUES (?,?,'reserved',?,?,?) ON CONFLICT(user_id,local_date) DO UPDATE SET status='reserved',created_at=excluded.created_at,attempts=excluded.attempts,milestone=COALESCE(reports.milestone,excluded.milestone)",id,day,stamp(now),attempts,milestone),
       db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',now+LEASE,id)
     ]);
