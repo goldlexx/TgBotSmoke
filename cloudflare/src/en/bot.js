@@ -1,7 +1,7 @@
 // GENERATED from the approved catalogs and control commit; do not edit by hand.
 import {
   A,esc,minute,stamp,local,parseDate,parseField,numeric,calculate,morningReport,seriesDuration,cigaretteWord,
-  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,
+  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,
   dateLabel,zoneLabel,cities,currencySymbol,DEFAULTS,PRIVACY,RECOVERY_LABEL,ValidationError
 } from './core.js';
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
@@ -106,18 +106,21 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
+    if(series&&!rows.some(row=>row.end))return showSettings();
     const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
     const text=series?itemsOnPage.map(({row})=>seriesReport(row,user.timezone,now)).join('\n\n')
       :itemsOnPage.map(({row,index})=>episodeReport({first:row,second:rows[index+1],index},user.timezone)).join('\n\n');
+    const summary=series?calculate(rows.slice(0,-1),now):null;
+    const totalsText=summary?`Completed streaks: <b>${items.length}</b>\nTotal smoke-free time: <b>${seriesDuration(summary.total_seconds)}</b>\n${totals(summary)}\n\n`:'';
     const controls=[];
     if(page)controls.push(['←',`history:${kind}:${page-1}`]);
     if(page<last)controls.push(['→',`history:${kind}:${page+1}`]);
-    return send(`📅 <b>${series?"Progress history":"Lapses"}</b>\n\n${text||(series?"No streaks yet.":"No lapses recorded.")}`+
+    return send(`📅 <b>${series?"Progress history":"Lapses"}</b>\n\n${totalsText}${text||(series?"No streaks yet.":"No lapses recorded.")}`+
       (last?`\n\nPage ${page+1} of ${last+1}`:''),buttons(
       ...(!series?itemsOnPage.map(({row,index})=>[[`Open lapse #${index+1}`,`history:episode:${row.id}`]]):[]),
-      ...(controls.length?[controls]:[]),...(series?[[['Edit past records','history:lapses:0']]]:[]),[["Back",series?'settings':'history:series:0']]));
+      ...(controls.length?[controls]:[]),...(series?[[['Edit past records','history']]]:[]),[["Back",series?'settings':'history:series:0']]));
   };
   const episode=async(key,notice='')=>{
     const rows=await db.streaks(id);
@@ -212,7 +215,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
   const showSettings=async notice=>send([
     "<b>⚙️ Settings</b>",notice,`📅 Last cigarette: ${dateLabel((await db.streaks(id)).at(-1).start,user.timezone)}`,
     habitSummary(user),notificationSummary(user)
-  ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Edit quit date",(await db.streaks(id)).some(row=>row.end)?'settings:history':'history:initial']],...((await db.streaks(id)).some(row=>row.end)?[[["📅 Progress history",'history:series:0']]]:[]),[["💰 Smoking habit and savings",'settings:habit']],
+  ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Edit quit date",'edit:start']],...((await db.streaks(id)).some(row=>row.end)?[[["📅 Progress history",'history:series:0']]]:[]),[["💰 Smoking habit and savings",'settings:habit']],
     [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink)));
   const showHabit=notice=>send(["💰 <b>Smoking habit and savings</b>",notice,habitSummary(user)].filter(Boolean).join('\n\n'),buttons(
     [["🚬 Smoking habit",'edit:daily']],[["💰 Cost and currency",'edit:cost']],[["📦 Pack size",'edit:pack']],
@@ -293,7 +296,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(rows.length>1&&minute(last)===minute(active.start))throw new ValidationError("A lapse is already recorded at this time. Open history to edit it.");
     await db.lapse(id,data.streak_id,last,last,now,null);
     await clear();
-    return send(`✅ <b>New streak started!</b>\n\n🚭 ${seriesDuration((await stats()).current_seconds)}\n\nPrevious results are saved in your progress history.`,buttons(progressLink,[["Edit lapse",'history:episode:'+active.id]]));
+    return send(`✅ <b>New streak started!</b>\n\n🚭 ${seriesDuration(Math.max(0,Math.floor((now-Math.max(minute(last),+new Date(active.start)))/1000)))}\n\nPrevious results are saved in your progress history.`,buttons(progressLink,[["Edit lapse",'history:episode:'+active.id]]));
   };
   const lapsePrompt=async()=>{
     const active=(await db.streaks(id)).at(-1);
