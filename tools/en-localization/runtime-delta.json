@@ -1,0 +1,269 @@
+{
+  "base": "e9f32132b8b757ebc51d473145e02238b4430d4c",
+  "description": "Reviewed runtime changes after the approved translation baseline: quick relapse entry and current streak/history separation.",
+  "files": {
+    "cloudflare/src/en/bot.js": [
+      {
+        "at": 3,
+        "before": [
+          "  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,"
+        ],
+        "after": [
+          "  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,milestones,"
+        ]
+      },
+      {
+        "at": 27,
+        "before": [
+          "const dateInput=\"Enter the date and time, for example 26.11.2026 6:00.\";"
+        ],
+        "after": [
+          "const dateInput=(now,zone)=>`Enter the date and time, for example ${dateLabel(now,zone||DEFAULTS.timezone)}.`;"
+        ]
+      },
+      {
+        "at": 69,
+        "before": [],
+        "after": [
+          "    if(data.state==='Form:clearHistory'){await clear();return showSettings();}"
+        ]
+      },
+      {
+        "at": 73,
+        "before": [
+          "  const stats=async()=>calculate(await db.streaks(id),now);",
+          "  const earned=async()=>new Set((await db.awards(id,now)).map(a=>a.days));"
+        ],
+        "after": [
+          "  const clearHistoryPrompt=async()=>{",
+          "    const rows=await db.streaks(id);",
+          "    if(!rows.some(row=>row.end))return showSettings();",
+          "    await save({state:'Form:clearHistory',nonce:nonce(),streak_id:rows.at(-1).id});",
+          "    return send(\"Clear progress history? Completed streaks will be permanently deleted. Your current streak and settings will stay unchanged.\",buttons([pick(\"Clear history\",'clearHistory')],[pick(\"Cancel\",'cancel')]));",
+          "  };",
+          "  const stats=async()=>calculate((await db.streaks(id)).filter(row=>!row.end),now);",
+          "  const earned=async()=>{const {current_seconds}=await stats();return new Set(milestones.filter(days=>days*86400<=current_seconds));};"
+        ]
+      },
+      {
+        "at": 78,
+        "before": [
+          "    [[\"📊 Detailed statistics\",'progress:details']],[[\"📅 History\",'history'],...methodLink],[[\"📝 Log a lapse\",'lapse']]"
+        ],
+        "after": [
+          "    [[\"📊 Detailed statistics\",'progress:details']],methodLink,[[\"📝 Log a lapse\",'lapse']]"
+        ]
+      },
+      {
+        "at": 108,
+        "before": [
+          "    const items=(series?rows:rows.slice(0,-1)).map((row,index)=>({row,index})).reverse();"
+        ],
+        "after": [
+          "    if(series&&!rows.some(row=>row.end))return showSettings();",
+          "    const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();"
+        ]
+      },
+      {
+        "at": 113,
+        "before": [],
+        "after": [
+          "    const summary=series?calculate(rows.slice(0,-1),now):null;",
+          "    const totalsText=summary?`Completed streaks: <b>${items.length}</b>\\nTotal smoke-free time: <b>${seriesDuration(summary.total_seconds)}</b>\\n${totals(summary)}\\n\\n`:'';"
+        ]
+      },
+      {
+        "at": 116,
+        "before": [
+          "    return send(`📅 <b>${series?\"Smoke-free streaks\":\"Lapses\"}</b>\\n\\n${text||(series?\"No streaks yet.\":\"No lapses recorded.\")}`+"
+        ],
+        "after": [
+          "    return send(`📅 <b>${series?\"Progress history\":\"Lapses\"}</b>\\n\\n${totalsText}${text||(series?\"No streaks yet.\":\"No lapses recorded.\")}`+"
+        ]
+      },
+      {
+        "at": 119,
+        "before": [
+          "      ...(controls.length?[controls]:[]),[[\"Back\",'history']]));"
+        ],
+        "after": [
+          "      ...(controls.length?[controls]:[]),...(series?[[[\"Clear history\",'history:clear']]]:[]),...(series?[[['Edit past records','history']]]:[]),[[\"Back\",series?'settings':'history:series:0']]));"
+        ]
+      },
+      {
+        "at": 168,
+        "before": [
+          "    const report=morningReport(calculate(streaks,now),now,user.timezone,id,streaks.at(-1)?.start);"
+        ],
+        "after": [
+          "    const report=morningReport(calculate(streaks.filter(row=>!row.end),now),now,user.timezone,id,streaks.at(-1)?.start);"
+        ]
+      },
+      {
+        "at": 214,
+        "before": [
+          "  ].filter(Boolean).join('\\n\\n'),withSupport(env,'en',buttons([[\"📅 Date and history\",'settings:history']],[[\"💰 Smoking habit and savings\",'settings:habit']],"
+        ],
+        "after": [
+          "  ].filter(Boolean).join('\\n\\n'),withSupport(env,'en',buttons([[\"📅 Edit quit date\",'edit:start']],...((await db.streaks(id)).some(row=>row.end)?[[[\"📅 Progress history\",'history:series:0']]]:[]),[[\"💰 Smoking habit and savings\",'settings:habit']],"
+        ]
+      },
+      {
+        "at": 250,
+        "before": [
+          "      text=question+'\\n'+(relative_date?timeInput:dateInput)+(zone&&(mode!=='register'||date_final)?`\\nTime zone: ${esc(zoneLabel(zone))}.`:'');"
+        ],
+        "after": [
+          "      text=question+'\\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\\nTime zone: ${esc(zoneLabel(zone))}.`:'');"
+        ]
+      },
+      {
+        "at": 252,
+        "before": [],
+        "after": [
+          "      if(mode==='lapse'&&data.quick&&!input)rows.push([pick(\"Lapse details\",'details')]);"
+        ]
+      },
+      {
+        "at": 288,
+        "before": [],
+        "after": [
+          "  const quickLapse=async(last)=>{",
+          "    const rows=await db.streaks(id),active=rows.at(-1);",
+          "    if(active.id!==data.streak_id)throw new ValidationError(\"Your streak has changed. Open lapse logging again.\");",
+          "    if(rows.length>1&&minute(last)===minute(active.start))throw new ValidationError(\"A lapse is already recorded at this time. Open history to edit it.\");",
+          "    await db.lapse(id,data.streak_id,last,last,now,null);",
+          "    await clear();",
+          "    return send(`✅ <b>New streak started!</b>\\n\\n🚭 ${seriesDuration(Math.max(0,Math.floor((now-Math.max(minute(last),+new Date(active.start)))/1000)))}\\n\\nPrevious results are saved in your progress history.`,buttons(progressLink,[[\"Edit lapse\",'history:episode:'+active.id]]));",
+          "  };"
+        ]
+      },
+      {
+        "at": 290,
+        "before": [
+          "    await save({state:'Form:lapse',mode:'lapse',timezone:user.timezone,streak_id:active.id,nonce:nonce()});",
+          "    return send(\"One lapse doesn't mean your quit attempt is over. Everything you've achieved so far remains part of your journey.\",buttons(",
+          "      [[\"🚬 One cigarette just now\",`lapse:now:${data.nonce}`]],",
+          "      [[\"Enter a different time or quantity\",`lapse:other:${data.nonce}`]],nav()));"
+        ],
+        "after": [
+          "    return step({mode:'lapse',field:'lapse_last',quick:true,timezone:user.timezone,streak_id:active.id});"
+        ]
+      },
+      {
+        "at": 316,
+        "before": [],
+        "after": [
+          "      if(data.quick) {await clear();return progress();}"
+        ]
+      },
+      {
+        "at": 388,
+        "before": [],
+        "after": [
+          "        if(data.quick&&field==='lapse_last')return await quickLapse(parseDate(dateValue(zone),zone,now));"
+        ]
+      },
+      {
+        "at": 415,
+        "before": [],
+        "after": [
+          "      if(data.state==='Form:clearHistory'&&choice==='clearHistory'){",
+          "        const ok=await db.clearHistory(id,data.streak_id,now);",
+          "        await clear();await remove();return showSettings(ok?\"History cleared.\":\"Streak changed. Open history again.\");",
+          "      }"
+        ]
+      },
+      {
+        "at": 440,
+        "before": [],
+        "after": [
+          "      if(choice==='details'&&data.mode==='lapse'&&data.quick) {await remove();return step({...data,quick:false,field:'lapse_begin',input:undefined,relative_date:undefined});}"
+        ]
+      },
+      {
+        "at": 465,
+        "before": [],
+        "after": [
+          "    if(action==='history:clear')return clearHistoryPrompt();"
+        ]
+      },
+      {
+        "at": 524,
+        "before": [
+          "        await send(\"☀️ <b>Your journey continues</b>\\n\\nOne lapse doesn't erase your previous successes. Your accumulated progress and earned achievements are preserved.\",menu());"
+        ],
+        "after": [
+          "        await send(\"☀️ <b>Your journey continues</b>\\n\\nOne lapse doesn't erase your previous successes. Previous results are saved in your progress history.\",menu());"
+        ]
+      },
+      {
+        "at": 562,
+        "before": [
+          "  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete')return send(\"Choose an action using a button or type /cancel.\");"
+        ],
+        "after": [
+          "  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete'||data.state==='Form:clearHistory')return send(\"Choose an action using a button or type /cancel.\");"
+        ]
+      }
+    ],
+    "cloudflare/src/en/core.js": [
+      {
+        "at": 77,
+        "before": [
+          "  if(minute(ms)>minute(now)) throw new ValidationError(\"The last cigarette cannot be in the future.\");"
+        ],
+        "after": [
+          "  if(minute(ms)>minute(now)) throw new ValidationError(\"The date and time cannot be in the future.\");"
+        ]
+      },
+      {
+        "at": 172,
+        "before": [
+          "function totals(s) {"
+        ],
+        "after": [
+          "export function totals(s) {"
+        ]
+      },
+      {
+        "at": 218,
+        "before": [
+          "    \"Milestones you've reached are preserved after a lapse.\","
+        ],
+        "after": [
+          "    \"Awards reflect your current streak.\","
+        ]
+      },
+      {
+        "at": 244,
+        "before": [
+          "    \"Totals are added up across all smoke-free periods. Lapse periods are excluded. Changing settings recalculates the current streak. Cigarette counts and monetary amounts are rounded for display.\","
+        ],
+        "after": [
+          "    \"Progress reflects only the current smoke-free streak. Completed streaks are available in progress history. Changing settings recalculates the current streak. Cigarette counts and monetary amounts are rounded for display.\","
+        ]
+      }
+    ],
+    "cloudflare/src/en/history.js": [
+      {
+        "at": 1,
+        "before": [
+          "import {seriesDuration,dateLabel,esc,ValidationError,zoneLabel} from './core.js';"
+        ],
+        "after": [
+          "import {seriesDuration,dateLabel,esc,ValidationError,zoneLabel,calculate,totals} from './core.js';"
+        ]
+      },
+      {
+        "at": 57,
+        "before": [
+          "  `${row.end?\"⚪ <b>Completed streak</b>\":\"🟢 <b>Current streak</b>\"}\\n<b>${elapsed(row.start,row.end||now)}</b>\\n${date(row.start,zone)} → ${row.end?date(row.end,zone):\"now\"}`;"
+        ],
+        "after": [
+          "  `${row.end?\"⚪ <b>Completed streak</b>\":\"🟢 <b>Current streak</b>\"}\\n<b>${elapsed(row.start,row.end||now)}</b>\\n${date(row.start,zone)} → ${row.end?date(row.end,zone):\"now\"}\\n${totals(calculate([row],now))}`;"
+        ]
+      }
+    ]
+  }
+}
