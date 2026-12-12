@@ -154,7 +154,7 @@ test('recovery uses substantive periods, specific source records and exact bound
   assert.match(healthReport(23*86400,'23 дня'),/4-я неделя твоего пути[\s\S]+Текущий период · 2–12 недель/);
   const method=methodologyReport(true);assert(method.length<4096);
   for(const source of [A.ADDICTION,A.MODEL_NOTE])assert(method.includes(source));
-  assert.match(method,/86 400/);assert.match(method,/Промежутки срыва исключены/);
+  assert.match(method,/86 400/);assert.match(method,/Прогресс отражает только текущую серию/);
   assert(!methodologyReport().includes('86 400'));
 });
 
@@ -264,8 +264,8 @@ test('all eight screens, emitted button links and account setup work end to end'
   assert.equal(closed.end,stamp(Date.parse('2026-11-15T16:00Z')));
   assert.equal(active.start,stamp(Date.parse('2026-11-15T17:00Z')));
   assert.equal(calculate(before,now).total_seconds-calculate([closed,active],now).total_seconds,3600);
-  await send(A.MENU_LABELS[2]);assert.match(last.text,/8 из 9 наград/);
-  assert.match(last.text,/💎 90 дней — Три месяца/);
+  await send(A.MENU_LABELS[2]);assert.match(last.text,/0 из 9 наград/);
+  assert.match(last.text,/🔒 90 дней — Три месяца/);
   await send(A.MENU_LABELS[4]);assert.match(last.text,/⚙️ Настройки/);
   await click('🔔 Уведомления');await click('🔔 Подключить отчёты');await click('07:00');
   await send(A.MENU_LABELS[4]);await click('🔔 Уведомления');await click('🔕 Отключить рассылку');
@@ -283,7 +283,7 @@ test('all eight screens, emitted button links and account setup work end to end'
   await send('/start');assert.deepEqual(await db.user(42),edited);
   await send(A.MENU_LABELS[4]);await click('ℹ️ О боте и мои данные');await click('🗑 Удалить мои данные');await click('Отмена');
   assert.deepEqual(await db.user(42),edited);
-  await send(A.MENU_LABELS[4]);await click('📅 Дата и история');await click('📝 Отметить срыв');await click('Отмена');
+  await send(A.MENU_LABELS[4]);await click('📅 История прогресса');await click('Исправить прошлые записи');await click('📝 Отметить срыв');await click('Отмена');
   assert.equal((await db.streaks(42)).length,2);
 });
 
@@ -333,7 +333,7 @@ test('cigarettes agree with the rounded number and all series views use days and
   await chat.send('/morning');assert.match(chat.last().text,duration);
   await chat.send(RECOVERY_LABEL);assert.match(chat.last().text,duration);
   await chat.cb('history');assert.match(chat.last().text,duration);
-  await chat.click('Серии без сигарет');assert.match(chat.last().text,duration);
+  await chat.click('Серии без сигарет');assert.match(chat.last().text,/Настройки/);
   await chat.send(A.MENU_LABELS[3]);await chat.click('😟 Стресс');assert.match(chat.last().text,duration);
   await chat.send(A.MENU_LABELS[4]);assert.match(chat.last().text,/20 сигарет в день/);
 });
@@ -406,7 +406,8 @@ test('settings groups link to history, cancel edits and keep manual reports and 
   const chat=conversation(db,env,id),before=await db.user(id);
   await chat.send(A.MENU_LABELS[4]);
   assert.match(chat.last().text,/Стоимость пачки[\s\S]+Продолжительность перекура[\s\S]+Подписка: <b>выключена/);
-  await chat.click('📅 Дата и история');assert.match(chat.last().text,/История прогресса/);await chat.click('Назад');
+  assert.ok(!chat.last().reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='history:series:0'));
+  await chat.click('📅 Изменить дату отказа');assert.match(chat.last().text,/Когда была последняя сигарета/);await chat.click('Отмена');
   await chat.click('💰 Привычка и экономия');await chat.click('💰 Стоимость и валюта');await chat.click('Отмена');
   assert.match(chat.last().text,/Привычка и экономия[\s\S]+Ввод отменён/);assert.deepEqual(await db.user(id),before);
   await chat.click('Назад');await chat.click('🔔 Уведомления');

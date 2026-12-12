@@ -1,7 +1,7 @@
 // GENERATED from the approved catalogs and control commit; do not edit by hand.
 import {
   A,esc,minute,stamp,local,parseDate,parseField,numeric,calculate,morningReport,seriesDuration,cigaretteWord,
-  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,
+  methodologyReport,progressReport,detailedProgressReport,awardsReport,menu,buttons,totals,milestones,
   dateLabel,zoneLabel,cities,currencySymbol,DEFAULTS,PRIVACY,RECOVERY_LABEL,ValidationError
 } from './core.js';
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
@@ -25,7 +25,7 @@ const formPrompts={
   lapse_count:"How many cigarettes did you smoke?",
   lapse_last:"When was your last cigarette? Your new streak will start from that moment."
 };
-const dateInput="Enter the date and time, for example 26.11.2026 6:00.";
+const dateInput=(now,zone)=>`Enter the date and time, for example ${dateLabel(now,zone||DEFAULTS.timezone)}.`;
 const timeInput="Enter the time, for example 6:00 or 18:30.";
 const relativeDate=(clock,zone,{at,days})=>
   new Date(Date.parse(local(at,zone).day+'T00:00Z')-days*86400000).toISOString().slice(0,10)+' '+clock;
@@ -67,16 +67,23 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const cancel=async()=>{
     if(!user)return welcome();
+    if(data.state==='Form:clearHistory'){await clear();return showSettings();}
     if(data.mode==='history')return exitHistory();
     if(data.mode==='edit'||(data.mode==='notify'&&!data.offer)||data.fromAbout)return leaveSettingsForm("Input canceled.");
     await clear();return send("Input canceled.",menu());
   };
-  const stats=async()=>calculate(await db.streaks(id),now);
-  const earned=async()=>new Set((await db.awards(id,now)).map(a=>a.days));
+  const clearHistoryPrompt=async()=>{
+    const rows=await db.streaks(id);
+    if(!rows.some(row=>row.end))return showSettings();
+    await save({state:'Form:clearHistory',nonce:nonce(),streak_id:rows.at(-1).id});
+    return send("Clear progress history? Completed streaks will be permanently deleted. Your current streak and settings will stay unchanged.",buttons([pick("Clear history",'clearHistory')],[pick("Cancel",'cancel')]));
+  };
+  const stats=async()=>calculate((await db.streaks(id)).filter(row=>!row.end),now);
+  const earned=async()=>{const {current_seconds}=await stats();return new Set(milestones.filter(days=>days*86400<=current_seconds));};
   const progressLink=[[A.MENU_LABELS[0],'progress']];
   const methodLink=[["ℹ️ How we calculate",'report:methodology']];
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
-    [["📊 Detailed statistics",'progress:details']],[["📅 History",'history'],...methodLink],[["📝 Log a lapse",'lapse']]
+    [["📊 Detailed statistics",'progress:details']],methodLink,[["📝 Log a lapse",'lapse']]
   ));
   const detailedProgress=async()=>send(detailedProgressReport(await stats(),await earned()),buttons(methodLink,progressLink));
   const home=async()=>{
@@ -106,18 +113,21 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
-    const items=(series?rows:rows.slice(0,-1)).map((row,index)=>({row,index})).reverse();
+    if(series&&!rows.some(row=>row.end))return showSettings();
+    const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
     const text=series?itemsOnPage.map(({row})=>seriesReport(row,user.timezone,now)).join('\n\n')
       :itemsOnPage.map(({row,index})=>episodeReport({first:row,second:rows[index+1],index},user.timezone)).join('\n\n');
+    const summary=series?calculate(rows.slice(0,-1),now):null;
+    const totalsText=summary?`Completed streaks: <b>${items.length}</b>\nTotal smoke-free time: <b>${seriesDuration(summary.total_seconds)}</b>\n${totals(summary)}\n\n`:'';
     const controls=[];
     if(page)controls.push(['←',`history:${kind}:${page-1}`]);
     if(page<last)controls.push(['→',`history:${kind}:${page+1}`]);
-    return send(`📅 <b>${series?"Smoke-free streaks":"Lapses"}</b>\n\n${text||(series?"No streaks yet.":"No lapses recorded.")}`+
+    return send(`📅 <b>${series?"Progress history":"Lapses"}</b>\n\n${totalsText}${text||(series?"No streaks yet.":"No lapses recorded.")}`+
       (last?`\n\nPage ${page+1} of ${last+1}`:''),buttons(
       ...(!series?itemsOnPage.map(({row,index})=>[[`Open lapse #${index+1}`,`history:episode:${row.id}`]]):[]),
-      ...(controls.length?[controls]:[]),[["Back",'history']]));
+      ...(controls.length?[controls]:[]),...(series?[[["Clear history",'history:clear']]]:[]),...(series?[[['Edit past records','history']]]:[]),[["Back",series?'settings':'history:series:0']]));
   };
   const episode=async(key,notice='')=>{
     const rows=await db.streaks(id);
@@ -166,7 +176,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const morning=async(fromNotifications=false)=>{
     const streaks=await db.streaks(id);
-    const report=morningReport(calculate(streaks,now),now,user.timezone,id,streaks.at(-1)?.start);
+    const report=morningReport(calculate(streaks.filter(row=>!row.end),now),now,user.timezone,id,streaks.at(-1)?.start);
     if(fromNotifications) {
       const keyboard=report.reply_markup.inline_keyboard;
       keyboard.flat().find(button=>button.callback_data.startsWith('health:fact:')).callback_data+=':n';
@@ -212,7 +222,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
   const showSettings=async notice=>send([
     "<b>⚙️ Settings</b>",notice,`📅 Last cigarette: ${dateLabel((await db.streaks(id)).at(-1).start,user.timezone)}`,
     habitSummary(user),notificationSummary(user)
-  ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Date and history",'settings:history']],[["💰 Smoking habit and savings",'settings:habit']],
+  ].filter(Boolean).join('\n\n'),withSupport(env,'en',buttons([["📅 Edit quit date",'edit:start']],...((await db.streaks(id)).some(row=>row.end)?[[["📅 Progress history",'history:series:0']]]:[]),[["💰 Smoking habit and savings",'settings:habit']],
     [["🔔 Notifications",'notifications'],["🌍 Time zone",'edit:timezone']],[["ℹ️ About the bot and my data",'settings:about']],[["🌐 Language",'settings:language']],homeLink)));
   const showHabit=notice=>send(["💰 <b>Smoking habit and savings</b>",notice,habitSummary(user)].filter(Boolean).join('\n\n'),buttons(
     [["🚬 Smoking habit",'edit:daily']],[["💰 Cost and currency",'edit:cost']],[["📦 Pack size",'edit:pack']],
@@ -248,7 +258,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(!input)rows=[reportTimes.slice(0,3).map(value=>pick(value,'v'+value)),reportTimes.slice(3).map(value=>pick(value,'v'+value)),[pick("🕒 Enter a custom time",'manual')],...(!editing?[[pick("Not now",'later')]]:[])];
     }else if(['start','lapse_begin','lapse_last'].includes(field)) {
       const question=field==='start'?(mode==='history'?"When did tracking begin?":"When was your last cigarette?"):formPrompts[field];
-      text=question+'\n'+(relative_date?timeInput:dateInput)+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
+      text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick("Now",'vСейчас'),pick("Today",'today')],[pick("Yesterday",'yesterday')],[pick("Enter date and time",'manual')]];
       if(mode==='lapse'&&data.quick&&!input)rows.push([pick("Lapse details",'details')]);
     }else if(field==='timezone') {
@@ -293,7 +303,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(rows.length>1&&minute(last)===minute(active.start))throw new ValidationError("A lapse is already recorded at this time. Open history to edit it.");
     await db.lapse(id,data.streak_id,last,last,now,null);
     await clear();
-    return send(`✅ <b>New streak started!</b>\n\n🚭 ${seriesDuration((await stats()).current_seconds)}\n\nYour history and achievements are preserved.`,buttons(progressLink,[["Edit lapse",'history:episode:'+active.id]]));
+    return send(`✅ <b>New streak started!</b>\n\n🚭 ${seriesDuration(Math.max(0,Math.floor((now-Math.max(minute(last),+new Date(active.start)))/1000)))}\n\nPrevious results are saved in your progress history.`,buttons(progressLink,[["Edit lapse",'history:episode:'+active.id]]));
   };
   const lapsePrompt=async()=>{
     const active=(await db.streaks(id)).at(-1);
@@ -421,6 +431,10 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(choice==='cancel') {await remove();return cancel();}
       if(choice==='back') {await remove();return back();}
       if(choice==='home') {await remove();return home();}
+      if(data.state==='Form:clearHistory'&&choice==='clearHistory'){
+        const ok=await db.clearHistory(id,data.streak_id,now);
+        await clear();await remove();return showSettings(ok?"History cleared.":"Streak changed. Open history again.");
+      }
       if(data.state==='Form:welcome'&&!user&&choice==='begin') {
         await remove();return step({mode:'register',field:'start',draft:{...DEFAULTS}});
       }
@@ -472,6 +486,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(!user) return send("Use /start first.");
     if(action==='settings') {await clear();return showSettings();}
     if(action==='delete')return deletePrompt(true);
+    if(action==='history:clear')return clearHistoryPrompt();
     if(action==='settings:history') {if(data.state)await clear();return showHistory('settings');}
     if(action==='settings:habit') {if(data.state)await clear();return showHabit();}
     if(action==='settings:about') {if(data.state)await clear();return showAbout();}
@@ -531,7 +546,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(data.state!=='Form:confirm'||data.mode!=='lapse'||!matchesNonce())return send("This lapse record has already been processed or canceled.");
       try {
         await db.lapse(id,data.streak_id,data.began,data.last,now,data.count??(data.began===data.last?1:null));
-        await send("☀️ <b>Your journey continues</b>\n\nOne lapse doesn't erase your previous successes. Your accumulated progress and earned achievements are preserved.",menu());
+        await send("☀️ <b>Your journey continues</b>\n\nOne lapse doesn't erase your previous successes. Previous results are saved in your progress history.",menu());
       } catch(e) {if(!(e instanceof ValidationError))throw e;await send(esc(localizeValidation(e.message)),menu());}
       await clear();await remove();return;
     }
@@ -569,7 +584,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(!data.nonce)await save({...data,nonce:nonce()});
     return text?accept(text):prompt("Enter a text response or choose an answer button.");
   }
-  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete')return send("Choose an action using a button or type /cancel.");
+  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete'||data.state==='Form:clearHistory')return send("Choose an action using a button or type /cancel.");
   if(data.mode==='history')return send("Choose an action using a button or type /cancel.");
   if(data.state==='Form:register')return send("Continue registration: /start.");
   if(data.state==='Form:welcome'&&!user)return welcome();

@@ -170,7 +170,7 @@ function goal(seconds) {
     `Time to milestone — <b>${left<3600?"less than an hour":compactDuration(left,true)}</b>`].join('\n');
 }
 const series=seconds=>`<b>${seriesDuration(seconds)} without cigarettes</b>`;
-function totals(s) {
+export function totals(s) {
   const money=Object.entries(s.money).map(([currency,value])=>`≈${integer(value)} ${esc(currencySymbol(currency))}`).join(' + ');
   const cigarettes=s.cigarettes.toDecimalPlaces(0,Decimal.ROUND_HALF_UP);
   return [`🚬 Cigarettes not smoked: <b>≈${integer(cigarettes)} ${cigaretteWord(cigarettes.toNumber())}</b>`,
@@ -216,7 +216,7 @@ export function awardsReport(seconds,earned) {
   const label=d=>`${d===1?"24 hours":daysText(d)} — ${awards[d][1]}`;
   return ["🏆 <b>Your achievements</b>",`<b>${received.length} of ${milestones.length} awards</b>`,
     bar(percent,Math.round(received.length*10/milestones.length)),
-    "Milestones you've reached are preserved after a lapse.",
+    "Awards reflect your current streak.",
     received.length?`✅ <b>Awards earned</b>\n${received.map(d=>`${awards[d][0]} ${label(d)}`).join('\n')}`:'',
     future.length?`🎯 <b>Coming up</b>\n${future.map((d,i)=>`🔒 ${i?label(d):`<b>${label(d)}</b>`}`).join('\n')}`:"🎉 Collection complete!",
     future.length?`🎁 Time to next award — <b>${compactDuration(future[0]*day-seconds,true)}</b>`:''
@@ -242,7 +242,7 @@ export function methodologyReport(detailed=false) {
     "Savings ≈ cigarettes not smoked × cost per pack / cigarettes per pack. Amounts in different currencies are shown separately.",
     "Free time ≈ cigarettes not smoked × minutes per smoking break.",
     "Life expectancy equivalent ≈ cigarettes not smoked × 20 minutes. "+A.MODEL_NOTE+` <a href="${A.ADDICTION}">Study</a>`,
-    "Totals are added up across all smoke-free periods. Lapse periods are excluded. Changing settings recalculates the current streak. Cigarette counts and monetary amounts are rounded for display.",
+    "Progress reflects only the current smoke-free streak. Completed streaks are available in progress history. Changing settings recalculates the current streak. Cigarette counts and monetary amounts are rounded for display.",
     "The bar shows how far you've come from the previous milestone toward the next one. When you reach a milestone, a new segment begins."
   ].join('\n\n');
 }

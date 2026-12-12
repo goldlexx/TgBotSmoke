@@ -32,7 +32,7 @@ async function deliverReport(db,env,candidate,now,api) {
       db.stmt('SELECT * FROM users WHERE user_id=?',id),
       db.stmt('SELECT * FROM streaks WHERE user_id=? ORDER BY id',id),
       db.stmt('SELECT * FROM reports WHERE user_id=? AND local_date=?',id,day),
-      db.stmt('SELECT milestone FROM reports WHERE user_id=? AND milestone IS NOT NULL',id)
+      db.stmt('SELECT milestone,local_date FROM reports WHERE user_id=? AND milestone IS NOT NULL',id)
     ]);
     const u=rows[0].results[0],streaks=rows[1].results,previous=rows[2].results[0];
     if(!u?.enabled||u.next_due_at==null||u.next_due_at>now||u.timezone!==candidate.timezone)return;
@@ -43,10 +43,10 @@ async function deliverReport(db,env,candidate,now,api) {
     if(previous&&(!['retry','reserved'].includes(previous.status)||(previous.status==='reserved'&&previous.attempts>=2))) {
       await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',next,id);return;
     }
-    const stats=calculate(streaks,now),attempts=(previous?.attempts||0)+1;
+    const stats=calculate(streaks.filter(row=>!row.end),now),attempts=(previous?.attempts||0)+1;
     const reached=lastMilestone(stats.current_seconds);
     let milestone=null;
-    if(reached&&!previous?.milestone&&!rows[3].results.some(row=>row.milestone===reached)) {
+    if(reached&&!previous?.milestone&&!rows[3].results.some(row=>row.milestone===reached&&row.local_date>=local(Date.parse(streaks.at(-1).start)+reached*86400000,u.timezone).day)) {
       const yesterday=Date.parse(day)-86400000;
       const crossed=+new Date(streaks.at(-1).start)+reached*86400000;
       // Skip the IANA conversion for old milestones, even at the largest UTC offsets.
@@ -55,6 +55,8 @@ async function deliverReport(db,env,candidate,now,api) {
     const report=(u.language==='en'?morningReportEn:morningReport)(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
     // Reservation + retry lease are atomic and survive a terminated invocation.
     await db.batch([
+      // The unique milestone marker belongs to the newest series that reached it; keep old delivery receipts.
+      ...(milestone===null?[]:[db.stmt('UPDATE reports SET milestone=NULL WHERE user_id=? AND milestone=? AND local_date<?',id,milestone,day)]),
       db.stmt("INSERT INTO reports(user_id,local_date,status,created_at,attempts,milestone) VALUES (?,?,'reserved',?,?,?) ON CONFLICT(user_id,local_date) DO UPDATE SET status='reserved',created_at=excluded.created_at,attempts=excluded.attempts,milestone=COALESCE(reports.milestone,excluded.milestone)",id,day,stamp(now),attempts,milestone),
       db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',now+LEASE,id)
     ]);

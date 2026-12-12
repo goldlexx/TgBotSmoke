@@ -109,6 +109,20 @@ function generate(sources,catalog){
  outputs["cloudflare/src/en/admin.js"]=header+"export const adminLines = (registered,subscribed,eligible) => ["+adminExpr(lines[0])+",'',"+lines.slice(1).map(adminExpr).join(",")+"];\nexport const adminWarning = "+quote(enText("ADMIN-006"))+";\n";
  return outputs;
 }
+
+// Keep the approved translation catalogs immutable. Reproduce subsequent runtime changes explicitly.
+const runtimeDelta=JSON.parse(readFileSync('tools/en-localization/runtime-delta.json','utf8'));
+function applyRuntimeDelta(path,value){
+  const edits=runtimeDelta.files[path];
+  if(!edits)return value;
+  const lines=value.split('\n');
+  for(const {at,before,after} of [...edits].reverse()){
+    assert.deepEqual(lines.slice(at,at+before.length),before,path+' runtime delta baseline mismatch');
+    lines.splice(at,before.length,...after);
+  }
+  return lines.join('\n');
+}
 const generated=generate(sources,en);
+for(const path of Object.keys(generated))generated[path]=applyRuntimeDelta(path,generated[path]);
 for(const [path,value] of Object.entries(generated)){if(process.argv.includes('--check'))assert.equal(readFileSync(path,'utf8'),value,path+' is stale');else {mkdirSync(dirname(path),{recursive:true});writeFileSync(path,value);}}
 console.log('Approved catalogs: 467/467; '+Object.keys(generated).length+' reproducible generated files.');

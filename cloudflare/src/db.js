@@ -95,6 +95,14 @@ export class Database {
     b=Math.max(b,+new Date(active.start));l=Math.max(l,b);
     await this.batch([...this.awardStatements(id,[active],b),this.stmt('UPDATE streaks SET end=?,lapse_count=? WHERE id=?',stamp(b),count,active.id),this.newStreak(id,stamp(l),await this.user(id))]);
   }
+  async clearHistory(id,streakId,now) {
+    const rows=await this.streaks(id),active=rows.at(-1);
+    if(!active||active.end||active.id!==streakId)return false;
+    await this.batch([this.stmt('DELETE FROM streaks WHERE user_id=? AND end IS NOT NULL',id),
+      this.stmt('DELETE FROM achievements WHERE user_id=?',id),...this.awardStatements(id,[active],now)]);
+    if(this.streakCache?.id===id)this.streakCache={id,rows:[active]};
+    return true;
+  }
   async changeHistory(id,change,now) {
     const {first,second,updated,following}=validateHistoryChange(await this.streaks(id),change,now);
     const datesChanged=change.kind==='remove'||(following?updated.end!==first.end||following.start!==second.start:updated.start!==first.start);
