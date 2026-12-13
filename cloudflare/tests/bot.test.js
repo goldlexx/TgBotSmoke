@@ -251,7 +251,9 @@ test('all eight screens, emitted button links and account setup work end to end'
   await send(A.MENU_LABELS[3]);assert.match(last.text,/Что сейчас происходит/);
   await click('✅ Отпустило');assert.match(last.text,/Продолжай в своём темпе/);
   await click('Хочу закурить');await click('📝 Отметить срыв');
-  await click('Подробности срыва');
+  // Old inline keyboards remain usable during the transition; the new screen hides details.
+  const legacyNonce=(await db.state(42,123456)).nonce;
+  await cb('f:'+legacyNonce+':details');
   await send('15.11.2026 19:00');await click('3');await send('15.11.2026 18:00');
   assert.match(last.text,/не раньше первой/);
   await send('15.11.2026 20:00');
@@ -549,6 +551,7 @@ test('quick lapse accepts date immediately, rejects future, preserves history an
   await db.register(id,id,period(9*86400),now);
   const chat=conversation(db,env,id);
   await chat.cb('lapse');
+  assert.deepEqual(chat.last().reply_markup.inline_keyboard.flat().map(b=>b.text),['Сейчас','Указать дату и время','Отмена']);
   const stale=chat.button('Сейчас');
   await chat.send('01.01.9999 10:00');
   assert.match(chat.last().text,/Дата и время не могут быть в будущем/);
