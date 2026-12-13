@@ -268,7 +268,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       const question=field==='start'?(mode==='history'?'Когда началось отслеживание?':'Когда была последняя сигарета?'):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nЧасовой пояс: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick('Сейчас','vСейчас'),pick('Сегодня','today')],[pick('Вчера','yesterday')],[pick('Указать дату и время','manual')]];
-      if(mode==='lapse'&&data.quick&&!input)rows.push([pick('Подробности срыва','details')]);
+      if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Сейчас",'vСейчас')],[pick("Указать дату и время",'manual')]];
     }else if(field==='timezone') {
       if(input)text='Введи название города (например, Берлин) или часовой пояс (например, Asia/Tokyo).';
       else rows=[...timezones.map((value,i)=>[pick(zoneChoice(value,now),'z'+i)]),[pick('Другой город','manual')]];
@@ -278,7 +278,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       if(!input&&labels.length)rows=[labels.map(value=>pick(value,'v'+value)),[pick('Другое','manual')]];
       if(mode==='history'&&field==='lapse_count')rows.push([pick('Не указано','vНе указано')]);
     }
-    const markup=buttons(...rows,nav());
+    const markup=buttons(...rows,mode==='lapse'&&data.quick?[pick("Отмена",'cancel')]:nav());
     const automatic=timezoneButton(env,data,now,'ru');
     if(automatic)markup.inline_keyboard.unshift([automatic]);
     return send((notice?esc(notice)+'\n\n':'')+prefix+text,markup);
