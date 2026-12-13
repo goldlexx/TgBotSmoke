@@ -121,7 +121,16 @@
         "at": 252,
         "before": [],
         "after": [
-          "      if(mode==='lapse'&&data.quick&&!input)rows.push([pick(\"Lapse details\",'details')]);"
+          "      if(mode==='lapse'&&data.quick&&!input)rows=[[pick(\"Now\",'vСейчас')],[pick(\"Enter date and time\",'manual')]];"
+        ]
+      },
+      {
+        "at": 261,
+        "before": [
+          "    const markup=buttons(...rows,nav());"
+        ],
+        "after": [
+          "    const markup=buttons(...rows,mode==='lapse'&&data.quick?[pick(\"Cancel\",'cancel')]:nav());"
         ]
       },
       {
