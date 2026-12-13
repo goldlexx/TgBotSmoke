@@ -260,7 +260,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       const question=field==='start'?(mode==='history'?"When did tracking begin?":"When was your last cigarette?"):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick("Now",'vСейчас'),pick("Today",'today')],[pick("Yesterday",'yesterday')],[pick("Enter date and time",'manual')]];
-      if(mode==='lapse'&&data.quick&&!input)rows.push([pick("Lapse details",'details')]);
+      if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Now",'vСейчас')],[pick("Enter date and time",'manual')]];
     }else if(field==='timezone') {
       if(input)text="Enter a city name (for example, Berlin) or a time zone (for example, Asia/Tokyo).";
       else rows=[...timezones.map((value,i)=>[pick(zoneChoice(value,now),'z'+i)]),[pick("Another city",'manual')]];
@@ -270,7 +270,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       if(!input&&labels.length)rows=[labels.map(value=>pick(value,'v'+value)),[pick("Other",'manual')]];
       if(mode==='history'&&field==='lapse_count')rows.push([pick("Not specified",'vНе указано')]);
     }
-    const markup=buttons(...rows,nav());
+    const markup=buttons(...rows,mode==='lapse'&&data.quick?[pick("Cancel",'cancel')]:nav());
     const automatic=timezoneButton(env,data,now,'en');
     if(automatic)markup.inline_keyboard.unshift([automatic]);
     return send((notice?esc(notice)+'\n\n':'')+prefix+text,markup);
