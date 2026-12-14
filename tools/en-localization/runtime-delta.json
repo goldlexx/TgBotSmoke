@@ -252,6 +252,33 @@
         "after": [
           "    \"Progress reflects only the current smoke-free streak. Completed streaks are available in progress history. Changing settings recalculates the current streak. Cigarette counts and monetary amounts are rounded for display.\","
         ]
+      },
+      {
+        "at": 12,
+        "before": [
+          "  \"We store your Telegram ID and chat ID so we can reply, your smoking settings, streak dates, the time and number of cigarettes when you log a lapse, achievements, and delivery records for calculations and to prevent duplicates. We do not store your name, phone number, or messages.\","
+        ],
+        "after": [
+          "  \"The bot runs on Cloudflare Workers; its profile and progress history are stored in Cloudflare D1. To reply, it stores your Telegram ID and chat ID, smoking settings, streak dates, the time and number of cigarettes you enter when logging a lapse, achievements, delivery records and unfinished dialog state. It does not store your name, phone number or a full chat transcript.\","
+        ]
+      },
+      {
+        "at": 13,
+        "before": [
+          "  \"Queued replies are deleted once delivery is complete. Old records are cleaned up periodically. You can turn off the morning report in settings.\","
+        ],
+        "after": [
+          "  \"Queued replies are deleted after delivery; old technical records are cleaned periodically. You can turn off the morning report in settings.\","
+        ]
+      },
+      {
+        "at": 14,
+        "before": [
+          "  \"Deletion: /delete. After deletion, only an irreversible ID marker with the deletion date remains, to prevent old events from restoring your account. Backups are deleted separately by the owner. D1 recovery history is retained for up to 7 days.\""
+        ],
+        "after": [
+          "  \"Deletion: /delete. After you confirm, the bot removes your profile, settings, streaks, lapse history, achievements and related records from the active database. Telegram chat history is not deleted. A pseudonymous HMAC deletion marker with the deletion date remains to prevent old updates from recreating the profile; the current code does not set an automatic expiry for this marker. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately.\""
+        ]
       }
     ],
     "cloudflare/src/en/history.js": [
