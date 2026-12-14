@@ -134,6 +134,15 @@
         ]
       },
       {
+        "at": 280,
+        "before": [
+          "    return send(\"Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. An irreversible ID marker with the deletion date will remain to prevent old events from restoring your account.\","
+        ],
+        "after": [
+          "    return send(\"Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. A pseudonymous HMAC marker with the deletion date will remain to prevent old events from restoring your account; the current code does not set an automatic expiry. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately.\","
+        ]
+      },
+      {
         "at": 288,
         "before": [],
         "after": [
@@ -191,6 +200,15 @@
         ]
       },
       {
+        "at": 456,
+        "before": [
+          "      return send(\"Data deleted and morning reports disabled. Your messages in Telegram remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. Old events won't restore your account. You can start again with /start.\",{remove_keyboard:true});"
+        ],
+        "after": [
+          "      return send(\"Data deleted and morning reports disabled. Your messages in Telegram remain. A pseudonymous HMAC marker with the deletion date remains without an automatic expiry. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately. Old events won't restore your account. You can start again with /start.\",{remove_keyboard:true});"
+        ]
+      },
+      {
         "at": 465,
         "before": [],
         "after": [
@@ -213,24 +231,6 @@
         ],
         "after": [
           "  if(data.state==='Form:confirm'||data.state==='Form:lapse'||data.state==='Form:delete'||data.state==='Form:clearHistory')return send(\"Choose an action using a button or type /cancel.\");"
-        ]
-      },
-      {
-        "at": 280,
-        "before": [
-          "    return send(\"Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. An irreversible ID marker with the deletion date will remain to prevent old events from restoring your account.\","
-        ],
-        "after": [
-          "    return send(\"Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. A pseudonymous HMAC marker with the deletion date will remain to prevent old events from restoring your account; the current code does not set an automatic expiry. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately.\","
-        ]
-      },
-      {
-        "at": 456,
-        "before": [
-          "      return send(\"Data deleted and morning reports disabled. Your messages in Telegram remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. Old events won't restore your account. You can start again with /start.\",{remove_keyboard:true});"
-        ],
-        "after": [
-          "      return send(\"Data deleted and morning reports disabled. Your messages in Telegram remain. A pseudonymous HMAC marker with the deletion date remains without an automatic expiry. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately. Old events won't restore your account. You can start again with /start.\",{remove_keyboard:true});"
         ]
       }
     ],
