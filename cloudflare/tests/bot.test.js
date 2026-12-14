@@ -224,7 +224,7 @@ test('all eight screens, emitted button links and account setup work end to end'
   };
   await send('/start');
   assert.match(last.text,/Бесплатно\. Без рекламы\. Без осуждения\./);
-  await click('🔐 О моих данных');assert.match(last.text,/Сохраняем Telegram ID/);
+  await click('🔐 О моих данных');assert.match(last.text,/Cloudflare Workers[\\s\\S]+Telegram ID/);
   await send('/start');await click('🚭 Начать');
   await click('Указать дату и время');
   await send('01.01.1899 10:00');assert.match(last.text,/1900/);
