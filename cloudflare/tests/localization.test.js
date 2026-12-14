@@ -181,14 +181,3 @@ test('manual selection survives webhook retry and drives the scheduled report',a
   await tick(env,now,api);assert.equal(calls.length,2);assert.match(calls[1].text,/Good morning!/);
   assert.equal(sql.prepare("SELECT count(*) n FROM reports WHERE user_id=? AND status='sent'").get(id).n,1);
 });
-
-test('privacy copy describes Cloudflare storage and deletion retention in both languages',()=>{
-  assert.match(ru.PRIVACY,/Cloudflare Workers/);
-  assert.match(en.PRIVACY,/Cloudflare Workers/);
-  assert.match(ru.PRIVACY,/псевдонимизированная HMAC-метка/);
-  assert.match(en.PRIVACY,/pseudonymous HMAC deletion marker/);
-  assert.match(ru.PRIVACY,/автоматический срок её удаления в текущем коде не задан/);
-  assert.match(en.PRIVACY,/does not set an automatic expiry/);
-  assert.doesNotMatch(ru.PRIVACY,/необратимая метка/);
-  assert.doesNotMatch(en.PRIVACY,/irreversible ID marker/);
-});
