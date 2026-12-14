@@ -421,7 +421,7 @@ test('settings groups link to history, cancel edits and keep manual reports and 
   assert.match(chat.last().text,/выключена[\s\S]+Предпочтительное время: 07:00/);
   assert.deepEqual({...await db.user(id)},{...before,report_time:'07:00'});
   await chat.click('Назад');await chat.click('ℹ️ О боте и мои данные');
-  await chat.click('🔐 Конфиденциальность');assert.match(chat.last().text,/ID чата[\s\S]+история восстановления D1/i);
+  await chat.click('🔐 Конфиденциальность');assert.match(chat.last().text,/Cloudflare D1[\s\S]+ID чата[\s\S]+HMAC-метка[\s\S]+автоматический срок/i);
   await chat.click('Назад');await chat.click('ℹ️ Как считаем');assert(chat.last().text.includes(A.ADDICTION));
   await chat.click('Назад');await chat.click('🔬 Источники');assert.match(chat.last().text,/who\.int[\s\S]+www\.cdc\.gov/);
   await chat.click('Назад');await chat.click('🗑 Удалить мои данные');const stale=chat.button('Да, удалить мои данные');
