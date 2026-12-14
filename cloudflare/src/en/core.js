@@ -10,9 +10,9 @@ export {ValidationError};
 export const DEFAULTS={daily:20,price:'250',currency:'RUB',pack:20,minutes:'5',timezone:'Europe/Moscow',report_time:'08:00'};
 export const PRIVACY=[
   "🔐 <b>Privacy</b>",
-  "We store your Telegram ID and chat ID so we can reply, your smoking settings, streak dates, the time and number of cigarettes when you log a lapse, achievements, and delivery records for calculations and to prevent duplicates. We do not store your name, phone number, or messages.",
-  "Queued replies are deleted once delivery is complete. Old records are cleaned up periodically. You can turn off the morning report in settings.",
-  "Deletion: /delete. After deletion, only an irreversible ID marker with the deletion date remains, to prevent old events from restoring your account. Backups are deleted separately by the owner. D1 recovery history is retained for up to 7 days."
+  "The bot runs on Cloudflare Workers; its profile and progress history are stored in Cloudflare D1. To reply, it stores your Telegram ID and chat ID, smoking settings, streak dates, the time and number of cigarettes you enter when logging a lapse, achievements, delivery records and unfinished dialog state. It does not store your name, phone number or a full chat transcript.",
+  "Queued replies are deleted after delivery; old technical records are cleaned periodically. You can turn off the morning report in settings.",
+  "Deletion: /delete. After you confirm, the bot removes your profile, settings, streaks, lapse history, achievements and related records from the active database. Telegram chat history is not deleted. A pseudonymous HMAC deletion marker with the deletion date remains to prevent old updates from recreating the profile; the current code does not set an automatic expiry for this marker. D1 backups may remain for the retention period configured by Cloudflare; /delete does not remove them immediately."
 ].join('\n\n');
 export const milestones = [1,3,7,14,30,60,90,180,365];
 export const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#x27;');
