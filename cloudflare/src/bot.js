@@ -297,7 +297,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   };
   const deletePrompt=async(fromAbout=false)=>{
     await save({state:'Form:delete',nonce:nonce(),fromAbout});
-    return send('Удалить все твои данные? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Для защиты от старых событий останется псевдонимизированная HMAC-метка с датой удаления; автоматический срок её удаления не задан. Резервные копии D1 могут сохраняться в течение срока, установленного Cloudflare; /delete не удаляет их немедленно.',
+    return send('Удалить все твои данные? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Резервные копии удаляются владельцем отдельно, история восстановления D1 хранится до 7 дней. Для защиты от старых событий останется необратимая метка ID с датой удаления.',
       buttons([['Да, удалить мои данные',`delete:confirm:${data.nonce}`]],nav()));
   };
   const lapseReview=async(last,count,began=data.began)=>{
@@ -485,7 +485,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     if(action.startsWith('delete:confirm:')) {
       if(data.state!=='Form:delete'||!matchesNonce())return send('Подтверждение устарело. Для удаления используй /delete.');
       await db.deleteAccount(id,botId,db.subject,now);
-      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Псевдонимизированная HMAC-метка с датой удаления сохранится без автоматического срока удаления. Резервные копии D1 могут сохраняться в течение срока, установленного Cloudflare; /delete не удаляет их немедленно. Старые события не восстановят аккаунт. Начать заново можно командой /start.',{remove_keyboard:true});
+      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Резервные копии удаляются владельцем отдельно, история восстановления D1 — до 7 дней. Старые события не восстановят аккаунт. Начать заново можно командой /start.',{remove_keyboard:true});
     }
     if(action.startsWith('register:')) {
       if(user||data.state!=='Form:register'||!matchesNonce())return send('Эта кнопка устарела. Используй /start.');
