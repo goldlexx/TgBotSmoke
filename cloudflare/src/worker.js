@@ -30,8 +30,11 @@ export function deliveryResult(error,attempts,now) {
 }
 // Only internal constants reach this best-effort signal. A failed final batch
 // is not proof of API failure: its acknowledgement could have been lost.
+function signal(event,task,outcome,stage) {
+  try {console.warn({event,task,outcome,stage});}catch{}
+}
 function uncertain(task,stage) {
-  try {console.warn({event:'delivery_uncertain',task,outcome:stage==='finalize'?'commit_unknown':'unknown',stage});}catch{}
+  signal('delivery_uncertain',task,stage==='finalize'?'commit_unknown':'unknown',stage);
 }
 async function finalize(db,task,statements) {
   try {await db.batch(statements);}
@@ -84,6 +87,7 @@ async function deliverReport(db,env,candidate,now,api) {
     let error;
     try {await api(env,'sendMessage',{chat_id:u.chat_id,...report,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}catch(e){error=e;}
     const {status,retry}=deliveryResult(error,attempts,now);
+    if(error instanceof DeliveryError&&error.code===429)signal('telegram_429','report',status,'send');
     if(status==='unknown')uncertain('report','send');
     await finalize(db,'report',[
       requireOwner(db,id,owner),
@@ -115,6 +119,7 @@ async function deliverOutbox(db,env,row,now,api) {
     if(row.status==='sending')error=new DeliveryError(0);
     else try {await api(env,claimed.method,JSON.parse(claimed.body));}catch(e){error=e;}
     const result=deliveryResult(error,claimed.attempts,now);
+    if(error instanceof DeliveryError&&error.code===429)signal('telegram_429','outbox',result.status,'send');
     if(result.status==='unknown')uncertain('outbox',row.status==='sending'?'recover':'send');
     await finalize(db,'outbox',[
       requireOwner(db,row.user_id,owner),
@@ -147,6 +152,8 @@ export async function tick(env,now=Date.now(),api=telegram,dispatch=null) {
   const due=await db.all('SELECT * FROM users WHERE enabled=1 AND next_due_at<=? ORDER BY next_due_at,user_id LIMIT ?',now,TICK_LIMIT);
   const out=await db.all("SELECT * FROM delivery_outbox o WHERE status IN ('ready','retry','sending') AND due_at<=? AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=o.user_id AND p.id<o.id AND p.status IN ('ready','retry','sending')) ORDER BY due_at,id LIMIT ?",now,TICK_LIMIT);
   const work=[...due.map(u=>({kind:'report',due:u.next_due_at,row:u})),...out.map(o=>({kind:'outbox',due:o.due_at,row:o}))].sort((a,b)=>a.due-b.due).slice(0,TICK_LIMIT);
+  // Only the oldest selected due time; not queue depth or delivery latency.
+  if(work.length&&now-work[0].due>=120000)signal('queue_lag','cron','overdue','select');
   let dispatchFailed=false;
   for(const task of work) {
     if(dispatch){
@@ -157,6 +164,7 @@ export async function tick(env,now=Date.now(),api=telegram,dispatch=null) {
     }else if(task.kind==='report')await deliverReport(db,env,task.row,now,api);
     else await deliverOutbox(db,env,task.row,now,api);
   }
+  if(dispatchFailed)signal('dispatch_failed','cron','failed','dispatch');
   if(Math.floor(now/60000)%60===0)await db.batch([
     db.stmt('DELETE FROM webhook_updates WHERE update_id IN (SELECT update_id FROM webhook_updates WHERE created_at<? ORDER BY created_at LIMIT 200)',stamp(now-7*86400000)),
     db.stmt('DELETE FROM rate_limits WHERE subject IN (SELECT subject FROM rate_limits WHERE window<? ORDER BY window LIMIT 200)',Math.floor(now/60000)-60),
@@ -300,7 +308,12 @@ export default {
       const raw=await request.text();if(raw.length>1024)return new Response('Too large',{status:413});
       let task;try {task=JSON.parse(raw);}catch{return new Response('Bad task',{status:400});}
       if(!['report','outbox'].includes(task?.kind)||!Number.isSafeInteger(task.id))return new Response('Bad task',{status:400});
-      await delivery(env,task);return new Response('OK');
+      try {await delivery(env,task);return new Response('OK');}
+      catch {
+        // A D1/lease failure or other internal exception must not escape to logs.
+        signal('delivery_failed',task.kind,'failed','handler');
+        return new Response('Unavailable',{status:503});
+      }
     }
     if(path!=='/telegram'||request.method!=='POST')return new Response('Not found',{status:404});
     return webhook(request,env,Date.now(),telegram,task=>dispatchTask(env,task));
