@@ -12,11 +12,17 @@ import {readTimezoneRequest,validTimezoneSession} from './features/timezone.js';
 // Direct in-process tick is used only by unit tests (<=46 combined subrequests).
 export const TICK_LIMIT=8;
 const LEASE=120000;
+// A stale invocation must abort its entire D1 batch, including scheduling
+// changes. Missing/replaced owner triggers the NOT NULL constraint atomically.
+function requireOwner(db,id,owner){
+  return db.stmt(`INSERT INTO user_locks(user_id,owner,expires)
+    SELECT ?,NULL,0 WHERE NOT EXISTS(SELECT 1 FROM user_locks WHERE user_id=? AND owner=?)`,id,id,owner);
+}
 export function deliveryResult(error,attempts,now) {
   if(!error)return {status:'sent',retry:0};
   if(error instanceof DeliveryError) {
     if(error.code===429&&attempts<4)return {status:'retry',retry:now+Math.max(60000,(error.retry+1)*1000)};
-    if((error.code===0||error.code>=500)&&attempts<2)return {status:'retry',retry:now+60000};
+    if((error.code>=500&&error.code<600)&&attempts<2)return {status:'retry',retry:now+60000};
     if(error.code===403)return {status:'blocked',retry:0};
     if(error.code===400||error.code===429)return {status:'rejected',retry:0};
   }
@@ -38,10 +44,14 @@ async function deliverReport(db,env,candidate,now,api) {
     if(!u?.enabled||u.next_due_at==null||u.next_due_at>now||u.timezone!==candidate.timezone)return;
     // Never turn yesterday's backlog/retry into an early notification today.
     const todayDue=dayDue(day,u.timezone,u.report_time);
-    if(todayDue>now){await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',todayDue,id);return;}
+    if(todayDue>now){await db.batch([requireOwner(db,id,owner),db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',todayDue,id)]);return;}
     const next=nextDue(now,u.timezone,u.report_time,day);
-    if(previous&&(!['retry','reserved'].includes(previous.status)||(previous.status==='reserved'&&previous.attempts>=2))) {
-      await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',next,id);return;
+    if(previous&&previous.status!=='retry') {
+      // The sender may have crashed after acceptance but before acknowledgement.
+      await db.batch([requireOwner(db,id,owner),
+        db.stmt("UPDATE reports SET status='unknown' WHERE user_id=? AND local_date=? AND status='reserved'",id,day),
+        db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',next,id)]);
+      return;
     }
     const stats=calculate(streaks.filter(row=>!row.end),now),attempts=(previous?.attempts||0)+1;
     const reached=lastMilestone(stats.current_seconds);
@@ -55,6 +65,7 @@ async function deliverReport(db,env,candidate,now,api) {
     const report=(u.language==='en'?morningReportEn:morningReport)(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
     // Reservation + retry lease are atomic and survive a terminated invocation.
     await db.batch([
+      requireOwner(db,id,owner),
       // The unique milestone marker belongs to the newest series that reached it; keep old delivery receipts.
       ...(milestone===null?[]:[db.stmt('UPDATE reports SET milestone=NULL WHERE user_id=? AND milestone=? AND local_date<?',id,milestone,day)]),
       db.stmt("INSERT INTO reports(user_id,local_date,status,created_at,attempts,milestone) VALUES (?,?,'reserved',?,?,?) ON CONFLICT(user_id,local_date) DO UPDATE SET status='reserved',created_at=excluded.created_at,attempts=excluded.attempts,milestone=COALESCE(reports.milestone,excluded.milestone)",id,day,stamp(now),attempts,milestone),
@@ -64,6 +75,7 @@ async function deliverReport(db,env,candidate,now,api) {
     try {await api(env,'sendMessage',{chat_id:u.chat_id,...report,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}catch(e){error=e;}
     const {status,retry}=deliveryResult(error,attempts,now);
     await db.batch([
+      requireOwner(db,id,owner),
       // Telegram explicitly rejected a 429; ambiguous timeouts must keep the reservation.
       db.stmt('UPDATE reports SET status=?,milestone=CASE WHEN ? THEN NULL ELSE milestone END WHERE user_id=? AND local_date=?',status,milestone!==null&&error instanceof DeliveryError&&error.code===429?1:0,id,day),
       db.stmt('UPDATE users SET next_due_at=?,enabled=? WHERE user_id=?',status==='blocked'?null:retry||next,status==='blocked'?0:1,id),
@@ -80,18 +92,20 @@ export async function drainOutbox(db,env,now,api=telegram,limit=TICK_LIMIT,updat
 }
 async function deliverOutbox(db,env,row,now,api) {
   const owner=crypto.randomUUID();
-  if(!await db.lock(row.user_id,owner,now))return;
+  if(!await db.lock(row.user_id,owner,now,true))return;
   let finished=false;
   try {
     const claimed=await db.one(`UPDATE delivery_outbox SET status='sending',attempts=attempts+1,due_at=?
-      WHERE id=? AND status IN ('ready','retry','sending') AND due_at<=?
-      AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=delivery_outbox.user_id AND p.id<delivery_outbox.id AND p.status IN ('ready','retry','sending')) RETURNING *`,now+LEASE,row.id,now);
+      WHERE id=? AND user_id=? AND update_id=? AND sequence=? AND status=? AND status IN ('ready','retry','sending') AND attempts=? AND due_at<=?
+      AND EXISTS(SELECT 1 FROM user_locks WHERE user_id=? AND owner=?)
+      AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=delivery_outbox.user_id AND p.id<delivery_outbox.id AND p.status IN ('ready','retry','sending')) RETURNING *`,now+LEASE,row.id,row.user_id,row.update_id,row.sequence,row.status,row.attempts,now,row.user_id,owner);
     if(!claimed)return;
     let error;
-    if(row.status==='sending'&&row.attempts>=2)error=new DeliveryError(0);
+    if(row.status==='sending')error=new DeliveryError(0);
     else try {await api(env,claimed.method,JSON.parse(claimed.body));}catch(e){error=e;}
     const result=deliveryResult(error,claimed.attempts,now);
     await db.batch([
+      requireOwner(db,row.user_id,owner),
       ...(result.retry?[db.stmt('UPDATE delivery_outbox SET status=?,due_at=? WHERE id=?',result.status,result.retry,row.id)]:[db.stmt('DELETE FROM delivery_outbox WHERE id=?',row.id)]),
       db.stmt('DELETE FROM user_locks WHERE user_id=? AND owner=?',row.user_id,owner)
     ]);finished=true;

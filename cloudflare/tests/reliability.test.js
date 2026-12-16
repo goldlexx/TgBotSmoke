@@ -248,33 +248,33 @@ test('a milestone is celebrated at the first morning after reaching it and once 
   assert.equal((await db.one("SELECT count(*) AS n FROM reports WHERE user_id=? AND status='sent'",110)).n,2);
 });
 
-test('ambiguous delivery retries the report without the milestone; 429 can still celebrate',async()=>{
+test('ambiguous delivery is final; 429 can still celebrate',async()=>{
   for(const code of [0,429]) {
     const {db,env}=database();await active(db);
     await db.register(111,111,{...profile,start:stamp(now-86400000)},now-86400000);
     const sent=[],api=async(_,method,body)=>{sent.push(body.text);if(sent.length===1)throw new DeliveryError(code);};
     await tick(env,now,api);await tick(env,now+60000,api);
-    assert.equal(sent.length,2);
+    assert.equal(sent.length,code===429?2:1);
     assert.match(sent[0],/Первый день без сигарет!/);
-    assert.equal(sent[1].includes('🏆'),code===429);
-    assert.equal((await db.one('SELECT milestone,status FROM reports WHERE milestone=1')).status,'sent');
+    if(code===429)assert.match(sent[1],/🏆/);
+    assert.equal((await db.one('SELECT milestone,status FROM reports WHERE milestone=1')).status,code===429?'sent':'unknown');
   }
 });
-test('two ambiguous attempts are the maximum, including lost final commit',async()=>{
+test('ambiguous response ends retries after one attempt',async()=>{
   const {db,env,sql}=database();await active(db);await db.register(106,106,profile,now-86400000);
   let calls=0;const api=async()=>{calls++;throw new DeliveryError(0);};
   for(let n=0;n<10;n++)await tick(env,now+n*60000,api);
-  assert.equal(calls,2);assert.equal(sql.prepare('SELECT attempts FROM reports WHERE status=\'unknown\'').get().attempts,2);
+  assert.equal(calls,1);assert.equal(sql.prepare('SELECT attempts FROM reports WHERE status=\'unknown\'').get().attempts,1);
   assert.equal(deliveryResult(new DeliveryError(429,5),4,now).retry,0);
 });
-test('a crash after Telegram accepts a report recovers once and never loops',async()=>{
+test('a crash after Telegram accepts a report never resends',async()=>{
   const {db,env}=database();await active(db);await db.register(108,108,profile,now-86400000);
   const batch=env.DB.batch;let fail=true,calls=0;
   env.DB.batch=async ss=>{if(fail&&ss.some(s=>s.query.startsWith('UPDATE reports SET status'))){fail=false;throw Error('Lost finish');}return batch(ss);};
   const api=async()=>{calls++;};
   await assert.rejects(()=>tick(env,now,api));
   await tick(env,now+60000,api);assert.equal(calls,1);
-  await tick(env,now+121000,api);await tick(env,now+240000,api);assert.equal(calls,2);
+  await tick(env,now+121000,api);await tick(env,now+240000,api);assert.equal(calls,1);
 });
 test('spam is bounded before most D1 work and distributed window admits at most 12/min',async()=>{
   const {db,env,metrics,sql}=database();await active(db);const api=async()=>{};

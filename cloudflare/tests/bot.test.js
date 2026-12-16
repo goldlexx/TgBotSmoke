@@ -524,14 +524,14 @@ test('permanent menu exits a manual form with one response and invalidates its b
   await chat.cb('edit:daily');await chat.click('Главное меню');
   assert.match(chat.last().text,/Мой прогресс/);assert.equal((await db.state(660,123456)).state,undefined);
 });
-test('cron disabled until cutover, 429 and timeout retries are bounded',async()=>{
+test('cron disabled until cutover, 429 retries, timeout is final',async()=>{
   const {db,env}=database();await db.register(1,1,profile,now-86400000);let count=0;
   const api=async()=>{count++;if(count===1)throw new DeliveryError(429,60);};
   await tick(env,now,api);assert.equal(count,0);await db.run("UPDATE cloud_control SET value='1' WHERE key='active'");
   await tick(env,now,api);await tick(env,now+60000,api);assert.equal(count,1);
   await tick(env,now+120000,api);await tick(env,now+180000,api);assert.equal(count,2);
   await tick(env,now+86400000,async()=>{count++;throw new DeliveryError(0);});
-  await tick(env,now+86460000,api);assert.equal(count,4);
+  await tick(env,now+86460000,api);assert.equal(count,3);
 });
 test('webhook secret, inactive gate, locks and duplicate updates',async()=>{
   const {db,env}=database();
