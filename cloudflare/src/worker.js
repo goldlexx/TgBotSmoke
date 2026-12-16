@@ -135,9 +135,14 @@ export async function tick(env,now=Date.now(),api=telegram,dispatch=null) {
   const due=await db.all('SELECT * FROM users WHERE enabled=1 AND next_due_at<=? ORDER BY next_due_at,user_id LIMIT ?',now,TICK_LIMIT);
   const out=await db.all("SELECT * FROM delivery_outbox o WHERE status IN ('ready','retry','sending') AND due_at<=? AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=o.user_id AND p.id<o.id AND p.status IN ('ready','retry','sending')) ORDER BY due_at,id LIMIT ?",now,TICK_LIMIT);
   const work=[...due.map(u=>({kind:'report',due:u.next_due_at,row:u})),...out.map(o=>({kind:'outbox',due:o.due_at,row:o}))].sort((a,b)=>a.due-b.due).slice(0,TICK_LIMIT);
+  let dispatchFailed=false;
   for(const task of work) {
-    if(dispatch)await dispatch({kind:task.kind,id:task.kind==='report'?task.row.user_id:task.row.id,...(task.kind==='report'?{timezone:task.row.timezone}:{})});
-    else if(task.kind==='report')await deliverReport(db,env,task.row,now,api);
+    if(dispatch){
+      // A child request may fail independently. Leave its durable state to
+      // the normal recovery path and still attempt the other selected jobs.
+      try {await dispatch({kind:task.kind,id:task.kind==='report'?task.row.user_id:task.row.id,...(task.kind==='report'?{timezone:task.row.timezone}:{})});}
+      catch {dispatchFailed=true;}
+    }else if(task.kind==='report')await deliverReport(db,env,task.row,now,api);
     else await deliverOutbox(db,env,task.row,now,api);
   }
   if(Math.floor(now/60000)%60===0)await db.batch([
@@ -145,6 +150,7 @@ export async function tick(env,now=Date.now(),api=telegram,dispatch=null) {
     db.stmt('DELETE FROM rate_limits WHERE subject IN (SELECT subject FROM rate_limits WHERE window<? ORDER BY window LIMIT 200)',Math.floor(now/60000)-60),
     db.stmt('DELETE FROM delivery_outbox WHERE id IN (SELECT id FROM delivery_outbox WHERE created_at<? ORDER BY created_at LIMIT 200)',now-7*86400000)
   ]);
+  if(dispatchFailed)throw Error('Scheduled dispatch failed');
 }
 export async function authenticated(request,secret) {
   if(!secret)return false;
@@ -185,6 +191,15 @@ export async function timezoneConfirmation(request,env,now=Date.now(),api=telegr
   return processUpdate(update,env,now,api,dispatch,mini);
 }
 async function processUpdate(update,env,now,api,dispatch,mini=null){
+  // Include preflight and lock cleanup in the same anonymous error boundary.
+  try {
+    return await applyUpdate(update,env,now,api,dispatch,mini);
+  }catch {
+    console.error('Update processing failed');
+    return new Response('Retry',{status:503});
+  }
+}
+async function applyUpdate(update,env,now,api,dispatch,mini){
   const db=new Database(env.DB);
   const m=update.callback_query?.message||update.message,id=(update.callback_query?.from||m?.from)?.id;
   if(!Number.isSafeInteger(id)||m?.chat?.type!=='private'||id!==m.chat.id)return new Response('OK');
@@ -254,9 +269,6 @@ async function processUpdate(update,env,now,api,dispatch,mini=null){
       for(const r of queued)await dispatch({kind:'outbox',id:r.id});
     }else await drainOutbox(db,env,now,api,4,update.update_id);
     return new Response('OK');
-  }catch {
-    console.error('Update processing failed');
-    return new Response('Retry',{status:503});
   }finally {if(!released)await db.unlock(id,owner);}
 }
 export async function dispatchTask(env,task) {
