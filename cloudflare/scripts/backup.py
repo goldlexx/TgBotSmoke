@@ -16,9 +16,12 @@ def backup(source, output):
         counts = {t: dst.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
         statements = []
         for table in TABLES:
-            for row in dst.execute(f"SELECT * FROM {table}"):
+            rows = dst.execute(f"SELECT * FROM {table}")
+            # D1 adds columns with defaults beyond the original SQLite schema.
+            columns = ",".join('"' + c[0].replace('"', '""') + '"' for c in rows.description)
+            for row in rows:
                 values = [dst.execute("SELECT quote(?)", (v,)).fetchone()[0] for v in row]
-                statements.append(f"INSERT INTO {table} VALUES ({','.join(values)});")
+                statements.append(f"INSERT INTO {table} ({columns}) VALUES ({','.join(values)});")
         target.with_suffix(".sql").write_text("\n".join(statements) + "\n", encoding="utf-8")
         target.with_suffix(".json").write_text(json.dumps(counts, indent=2), encoding="utf-8")
     print(json.dumps({"backup": str(target), "counts": counts}))
