@@ -93,7 +93,11 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
     [['📊 Подробная статистика','progress:details']],methodLink,[['📝 Отметить срыв','lapse']]
   ));
-  const detailedProgress=async()=>send(detailedProgressReport(await stats(),await earned()),buttons(methodLink,progressLink));
+  const detailedProgress=async()=>{
+    const rows=await db.streaks(id);
+    const current=calculate(rows.filter(row=>!row.end),now);
+    return send(detailedProgressReport(current,await earned(),rows.some(row=>row.end)),buttons(methodLink,progressLink));
+  };
   const home=async()=>{
     if(!user)return welcome();
     await clear();await send('🚭 <b>НЕ КУРЮ</b>',menu());return progress();

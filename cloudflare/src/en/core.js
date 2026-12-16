@@ -201,11 +201,11 @@ const awardCount=earned=>`🏆 Achievements: <b>${earned.size} of ${milestones.l
 export function progressReport(s,earned) {
   return ["🚭 <b>My progress</b>",series(s.current_seconds),goal(s.current_seconds),totals(s)+'\n'+awardCount(earned)].join('\n\n');
 }
-export function detailedProgressReport(s,earned) {
+export function detailedProgressReport(s,earned,hasExcludedHistory=false) {
   const life=s.life_minutes.mul(60).toDecimalPlaces(0,Decimal.ROUND_HALF_UP).toNumber();
   const collection=milestones.filter(d=>earned.has(d)).map(d=>`${awards[d][0]} ${awards[d][1]}`);
   return ["📊 <b>Detailed statistics</b>",
-    `Current streak: ${series(s.current_seconds)}\n📅 Total time without cigarettes: <b>${seriesDuration(s.total_seconds)}</b>`,
+    `Current streak: ${series(s.current_seconds)}\n${hasExcludedHistory?'📅 Completed streaks are shown separately in progress history.':`📅 Total time without cigarettes: <b>${seriesDuration(s.total_seconds)}</b>`}`,
     totals(s),
     `❤️ Life expectancy equivalent: <b>≈${compactDuration(life,true)}</b>\nA calculated estimate based on research. This is not a prediction of your life expectancy.`,
     [awardCount(earned),...collection].join('\n')].join('\n\n');

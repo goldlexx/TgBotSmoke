@@ -199,11 +199,11 @@ const awardCount=earned=>`🏆 Достижения: <b>${earned.size} из ${mi
 export function progressReport(s,earned) {
   return ['🚭 <b>Мой прогресс</b>',series(s.current_seconds),goal(s.current_seconds),totals(s)+'\n'+awardCount(earned)].join('\n\n');
 }
-export function detailedProgressReport(s,earned) {
+export function detailedProgressReport(s,earned,hasExcludedHistory=false) {
   const life=s.life_minutes.mul(60).toDecimalPlaces(0,Decimal.ROUND_HALF_UP).toNumber();
   const collection=milestones.filter(d=>earned.has(d)).map(d=>`${awards[d][0]} ${awards[d][1]}`);
   return ['📊 <b>Подробная статистика</b>',
-    `Текущая серия: ${series(s.current_seconds)}\n📅 Всего без сигарет: <b>${seriesDuration(s.total_seconds)}</b>`,
+    `Текущая серия: ${series(s.current_seconds)}\n${hasExcludedHistory?'📅 Завершённые серии показаны отдельно в истории прогресса.':`📅 Всего без сигарет: <b>${seriesDuration(s.total_seconds)}</b>`}`,
     totals(s),
     `❤️ Эквивалент времени жизни: <b>≈${compactDuration(life,true)}</b>\nРасчётная оценка на основе исследований. Это не прогноз продолжительности твоей жизни.`,
     [awardCount(earned),...collection].join('\n')].join('\n\n');
