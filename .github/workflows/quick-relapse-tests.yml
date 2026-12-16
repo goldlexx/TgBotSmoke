@@ -24,6 +24,8 @@ jobs:
       - run: bash tools/ru-baseline/install-python.sh
       - run: npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
       - name: Check both locales and run offline suites
+        env:
+          npm_config_update_notifier: 'false'
         shell: bash
         run: |
           set -euo pipefail
