@@ -21,7 +21,7 @@ function requireOwner(db,id,owner){
 export function deliveryResult(error,attempts,now) {
   if(!error)return {status:'sent',retry:0};
   if(error instanceof DeliveryError) {
-    if(error.code===429&&attempts<4)return {status:'retry',retry:now+Math.max(60000,(error.retry+1)*1000)};
+    if(error.code===429&&attempts<4)return {status:'retry',retry:(error.receivedAt??now)+Math.max(60000,(error.retry+1)*1000)};
     if((error.code>=500&&error.code<600)&&attempts<2)return {status:'retry',retry:now+60000};
     if(error.code===403)return {status:'blocked',retry:0};
     if(error.code===400||error.code===429)return {status:'rejected',retry:0};

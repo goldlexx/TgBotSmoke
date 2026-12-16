@@ -6,15 +6,16 @@ import {
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
 import {cravingCategories} from './craving.js';
 import {historyReport,seriesReport,episodeReport,episodeFields,historyTarget,historySnapshot,validateHistoryChange} from './history.js';
-export class DeliveryError extends Error {constructor(code,retry=0){super(`Telegram ${code}`);this.code=code;this.retry=retry;}}
+export class DeliveryError extends Error {constructor(code,retry=0,receivedAt){super(`Telegram ${code}`);this.code=code;this.retry=retry;this.receivedAt=receivedAt;}}
 export async function telegram(env,method,body) {
   // Never propagate fetch errors: they may contain the token-bearing URL.
   let response;
   try {response=await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}
   catch {throw new DeliveryError(0);}
+  const receivedAt=Date.now();
   let data;
   try {data=await response.json();} catch {throw new DeliveryError(0);}
-  if(!response.ok||!data.ok) throw new DeliveryError(data.error_code||response.status,data.parameters?.retry_after||0);
+  if(!response.ok||!data.ok) throw new DeliveryError(data.error_code||response.status,data.parameters?.retry_after||0,receivedAt);
   return data.result;
 }
 
