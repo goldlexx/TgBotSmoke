@@ -6,15 +6,16 @@ import {
 import {healthReport,healthCards,stages,currentStage,healthNote,stageCards,generalSources,sourceTitles} from './health.js';
 import {cravingCategories} from './craving.js';
 import {historyReport,seriesReport,episodeReport,episodeFields,historyTarget,historySnapshot,validateHistoryChange} from './history.js';
-export class DeliveryError extends Error {constructor(code,retry=0){super(`Telegram ${code}`);this.code=code;this.retry=retry;}}
+export class DeliveryError extends Error {constructor(code,retry=0,receivedAt){super(`Telegram ${code}`);this.code=code;this.retry=retry;this.receivedAt=receivedAt;}}
 export async function telegram(env,method,body) {
   // Never propagate fetch errors: they may contain the token-bearing URL.
   let response;
   try {response=await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}
   catch {throw new DeliveryError(0);}
+  const receivedAt=Date.now();
   let data;
   try {data=await response.json();} catch {throw new DeliveryError(0);}
-  if(!response.ok||!data.ok) throw new DeliveryError(data.error_code||response.status,data.parameters?.retry_after||0);
+  if(!response.ok||!data.ok) throw new DeliveryError(data.error_code||response.status,data.parameters?.retry_after||0,receivedAt);
   return data.result;
 }
 
@@ -93,7 +94,11 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
     [['📊 Подробная статистика','progress:details']],methodLink,[['📝 Отметить срыв','lapse']]
   ));
-  const detailedProgress=async()=>send(detailedProgressReport(await stats(),await earned()),buttons(methodLink,progressLink));
+  const detailedProgress=async()=>{
+    const rows=await db.streaks(id);
+    const current=calculate(rows.filter(row=>!row.end),now);
+    return send(detailedProgressReport(current,await earned(),rows.some(row=>row.end)),buttons(methodLink,progressLink));
+  };
   const home=async()=>{
     if(!user)return welcome();
     await clear();await send('🚭 <b>НЕ КУРЮ</b>',menu());return progress();
@@ -117,11 +122,11 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     return send(historyReport(rows,user.timezone,now),buttons(
       [['Исправить начальную дату','history:initial']],
       ...(rows.length>1?[[['Срывы','history:lapses:0']]]:[]),
-      [['📝 Отметить срыв','lapse']], [['Серии без сигарет','history:series:0']], [['Назад',returnTo]]));
+      [['📝 Отметить срыв','lapse']], ...(rows.some(row=>row.end)?[[['Серии без сигарет','history:series:0']]]:[]), [['Назад',returnTo]]));
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
-    if(series&&!rows.some(row=>row.end))return showSettings();
+    if(series&&!rows.some(row=>row.end))return showSettings('Пока нет завершённых серий. Текущая серия продолжается.');
     const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
@@ -268,6 +273,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       const question=field==='start'?(mode==='history'?'Когда началось отслеживание?':'Когда была последняя сигарета?'):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nЧасовой пояс: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick('Сейчас','vСейчас'),pick('Сегодня','today')],[pick('Вчера','yesterday')],[pick('Указать дату и время','manual')]];
+      if(mode==='lapse'&&data.quick)text+=input?'\n\nПосле отправки даты и времени срыв запишется сразу, без дополнительного подтверждения.':'\n\nНажми «Сейчас» или отправь дату и время, чтобы сразу записать срыв без дополнительного подтверждения.';
       if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Сейчас",'vСейчас')],[pick("Указать дату и время",'manual')]];
     }else if(field==='timezone') {
       if(input)text='Введи название города (например, Берлин) или часовой пояс (например, Asia/Tokyo).';
@@ -297,7 +303,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   };
   const deletePrompt=async(fromAbout=false)=>{
     await save({state:'Form:delete',nonce:nonce(),fromAbout});
-    return send('Удалить все твои данные? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Резервные копии удаляются владельцем отдельно, история восстановления D1 хранится до 7 дней. Для защиты от старых событий останется необратимая метка ID с датой удаления.',
+    return send('Удалить профиль и историю в боте? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Команда не удаляет отдельные резервные копии. Срок восстановления D1 зависит от тарифа: Free — до 7 дней, Paid — до 30 дней. Для защиты от старых событий останется HMAC-метка Telegram ID с датой удаления без автоматического срока очистки.',
       buttons([['Да, удалить мои данные',`delete:confirm:${data.nonce}`]],nav()));
   };
   const lapseReview=async(last,count,began=data.began)=>{
@@ -485,7 +491,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     if(action.startsWith('delete:confirm:')) {
       if(data.state!=='Form:delete'||!matchesNonce())return send('Подтверждение устарело. Для удаления используй /delete.');
       await db.deleteAccount(id,botId,db.subject,now);
-      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Резервные копии удаляются владельцем отдельно, история восстановления D1 — до 7 дней. Старые события не восстановят аккаунт. Начать заново можно командой /start.',{remove_keyboard:true});
+      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Команда не удаляет отдельные резервные копии. Срок восстановления D1 зависит от тарифа: Free — до 7 дней, Paid — до 30 дней. Для защиты от старых событий сохранена HMAC-метка ID с датой удаления. Начать заново можно командой /start.',{remove_keyboard:true});
     }
     if(action.startsWith('register:')) {
       if(user||data.state!=='Form:register'||!matchesNonce())return send('Эта кнопка устарела. Используй /start.');

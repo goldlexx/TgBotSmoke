@@ -22,7 +22,20 @@ jobs:
         with:
           python-version: '3.12'
       - run: bash tools/ru-baseline/install-python.sh
-      - run: node tools/en-localization/generate.mjs --check
-      - run: npm ci --prefix cloudflare
-      - run: npm test --prefix cloudflare
-      - run: .venv/bin/python -m unittest discover -s tests -v
+      - run: npm ci --prefix cloudflare --ignore-scripts --no-audit --no-fund
+      - name: Check both locales and run offline suites
+        env:
+          npm_config_update_notifier: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NETWORK_GUARD_LOG="$RUNNER_TEMP/network-violations.log"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/tools/ru-baseline/deny-network.mjs"
+          node tools/en-localization/generate.mjs --check
+          npm test --prefix cloudflare
+          .venv/bin/python -m unittest discover -s tests -v
+          git worktree add --detach "$RUNNER_TEMP/ru-control" 29df388a4a234142648fa6a076c015a0f46c2671
+          export BASELINE_CLOUDFLARE="$RUNNER_TEMP/ru-control/cloudflare"
+          ln -s "$GITHUB_WORKSPACE/cloudflare/node_modules" "$BASELINE_CLOUDFLARE/node_modules"
+          node --test cloudflare/tests/prepublication.test.mjs
+          test ! -s "$NETWORK_GUARD_LOG"

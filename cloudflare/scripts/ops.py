@@ -28,6 +28,14 @@ def cf(path, body=None, method=None):
 def query(sql):
     return cf(f"/accounts/{ACCOUNT}/d1/database/{DATABASE}/query", {"sql":sql})
 
+# Only these additive D1 fields may be absent from an initial SQLite copy.
+# Compare the actual values too: a non-default remains a cutover blocker.
+IMPORT_DEFAULTS = {
+    "users": {"next_due_at": None, "language": "ru", "language_manual": 0},
+    "streaks": {"lapse_count": None},
+    "reports": {"attempts": 0, "milestone": None},
+}
+
 def verify_data():
     with sqlite3.connect(ROOT / "data/smoke.sqlite3") as con:
         con.row_factory=sqlite3.Row
@@ -35,6 +43,9 @@ def verify_data():
         for table in ("users","streaks","achievements","reports","fsm"):
             local=[dict(r) for r in con.execute(f"SELECT * FROM {table}")]
             remote=query(f"SELECT * FROM {table}")[0]["results"]
+            if remote:
+                defaults = {k: v for k, v in IMPORT_DEFAULTS.get(table, {}).items() if k in remote[0]}
+                local = [defaults | row for row in local]
             canonical=lambda rows:sorted(json.dumps(r,sort_keys=True,ensure_ascii=True) for r in rows)
             if canonical(local)!=canonical(remote): raise RuntimeError(f"Data mismatch: {table}; do not activate")
             counts[table]=len(local)

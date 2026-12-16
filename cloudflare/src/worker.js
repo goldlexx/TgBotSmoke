@@ -12,15 +12,33 @@ import {readTimezoneRequest,validTimezoneSession} from './features/timezone.js';
 // Direct in-process tick is used only by unit tests (<=46 combined subrequests).
 export const TICK_LIMIT=8;
 const LEASE=120000;
+// A stale invocation must abort its entire D1 batch, including scheduling
+// changes. Missing/replaced owner triggers the NOT NULL constraint atomically.
+function requireOwner(db,id,owner){
+  return db.stmt(`INSERT INTO user_locks(user_id,owner,expires)
+    SELECT ?,NULL,0 WHERE NOT EXISTS(SELECT 1 FROM user_locks WHERE user_id=? AND owner=?)`,id,id,owner);
+}
 export function deliveryResult(error,attempts,now) {
   if(!error)return {status:'sent',retry:0};
   if(error instanceof DeliveryError) {
-    if(error.code===429&&attempts<4)return {status:'retry',retry:now+Math.max(60000,(error.retry+1)*1000)};
-    if((error.code===0||error.code>=500)&&attempts<2)return {status:'retry',retry:now+60000};
+    if(error.code===429&&attempts<4)return {status:'retry',retry:(error.receivedAt??now)+Math.max(60000,(error.retry+1)*1000)};
+    if((error.code>=500&&error.code<600)&&attempts<2)return {status:'retry',retry:now+60000};
     if(error.code===403)return {status:'blocked',retry:0};
     if(error.code===400||error.code===429)return {status:'rejected',retry:0};
   }
   return {status:'unknown',retry:0};
+}
+// Only internal constants reach this best-effort signal. A failed final batch
+// is not proof of API failure: its acknowledgement could have been lost.
+function signal(event,task,outcome,stage) {
+  try {console.warn({event,task,outcome,stage});}catch{}
+}
+function uncertain(task,stage) {
+  signal('delivery_uncertain',task,stage==='finalize'?'commit_unknown':'unknown',stage);
+}
+async function finalize(db,task,statements) {
+  try {await db.batch(statements);}
+  catch(error){uncertain(task,'finalize');throw error;}
 }
 async function deliverReport(db,env,candidate,now,api) {
   const id=candidate.user_id,owner=crypto.randomUUID();
@@ -38,10 +56,15 @@ async function deliverReport(db,env,candidate,now,api) {
     if(!u?.enabled||u.next_due_at==null||u.next_due_at>now||u.timezone!==candidate.timezone)return;
     // Never turn yesterday's backlog/retry into an early notification today.
     const todayDue=dayDue(day,u.timezone,u.report_time);
-    if(todayDue>now){await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',todayDue,id);return;}
+    if(todayDue>now){await db.batch([requireOwner(db,id,owner),db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',todayDue,id)]);return;}
     const next=nextDue(now,u.timezone,u.report_time,day);
-    if(previous&&(!['retry','reserved'].includes(previous.status)||(previous.status==='reserved'&&previous.attempts>=2))) {
-      await db.run('UPDATE users SET next_due_at=? WHERE user_id=?',next,id);return;
+    if(previous&&previous.status!=='retry') {
+      // The sender may have crashed after acceptance but before acknowledgement.
+      if(previous.status==='reserved')uncertain('report','recover');
+      await db.batch([requireOwner(db,id,owner),
+        db.stmt("UPDATE reports SET status='unknown' WHERE user_id=? AND local_date=? AND status='reserved'",id,day),
+        db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',next,id)]);
+      return;
     }
     const stats=calculate(streaks.filter(row=>!row.end),now),attempts=(previous?.attempts||0)+1;
     const reached=lastMilestone(stats.current_seconds);
@@ -55,6 +78,7 @@ async function deliverReport(db,env,candidate,now,api) {
     const report=(u.language==='en'?morningReportEn:morningReport)(stats,now,u.timezone,id,streaks.at(-1)?.start,milestone);
     // Reservation + retry lease are atomic and survive a terminated invocation.
     await db.batch([
+      requireOwner(db,id,owner),
       // The unique milestone marker belongs to the newest series that reached it; keep old delivery receipts.
       ...(milestone===null?[]:[db.stmt('UPDATE reports SET milestone=NULL WHERE user_id=? AND milestone=? AND local_date<?',id,milestone,day)]),
       db.stmt("INSERT INTO reports(user_id,local_date,status,created_at,attempts,milestone) VALUES (?,?,'reserved',?,?,?) ON CONFLICT(user_id,local_date) DO UPDATE SET status='reserved',created_at=excluded.created_at,attempts=excluded.attempts,milestone=COALESCE(reports.milestone,excluded.milestone)",id,day,stamp(now),attempts,milestone),
@@ -63,7 +87,10 @@ async function deliverReport(db,env,candidate,now,api) {
     let error;
     try {await api(env,'sendMessage',{chat_id:u.chat_id,...report,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}catch(e){error=e;}
     const {status,retry}=deliveryResult(error,attempts,now);
-    await db.batch([
+    if(error instanceof DeliveryError&&error.code===429)signal('telegram_429','report',status,'send');
+    if(status==='unknown')uncertain('report','send');
+    await finalize(db,'report',[
+      requireOwner(db,id,owner),
       // Telegram explicitly rejected a 429; ambiguous timeouts must keep the reservation.
       db.stmt('UPDATE reports SET status=?,milestone=CASE WHEN ? THEN NULL ELSE milestone END WHERE user_id=? AND local_date=?',status,milestone!==null&&error instanceof DeliveryError&&error.code===429?1:0,id,day),
       db.stmt('UPDATE users SET next_due_at=?,enabled=? WHERE user_id=?',status==='blocked'?null:retry||next,status==='blocked'?0:1,id),
@@ -80,18 +107,22 @@ export async function drainOutbox(db,env,now,api=telegram,limit=TICK_LIMIT,updat
 }
 async function deliverOutbox(db,env,row,now,api) {
   const owner=crypto.randomUUID();
-  if(!await db.lock(row.user_id,owner,now))return;
+  if(!await db.lock(row.user_id,owner,now,true))return;
   let finished=false;
   try {
     const claimed=await db.one(`UPDATE delivery_outbox SET status='sending',attempts=attempts+1,due_at=?
-      WHERE id=? AND status IN ('ready','retry','sending') AND due_at<=?
-      AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=delivery_outbox.user_id AND p.id<delivery_outbox.id AND p.status IN ('ready','retry','sending')) RETURNING *`,now+LEASE,row.id,now);
+      WHERE id=? AND user_id=? AND update_id=? AND sequence=? AND status=? AND status IN ('ready','retry','sending') AND attempts=? AND due_at<=?
+      AND EXISTS(SELECT 1 FROM user_locks WHERE user_id=? AND owner=?)
+      AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=delivery_outbox.user_id AND p.id<delivery_outbox.id AND p.status IN ('ready','retry','sending')) RETURNING *`,now+LEASE,row.id,row.user_id,row.update_id,row.sequence,row.status,row.attempts,now,row.user_id,owner);
     if(!claimed)return;
     let error;
-    if(row.status==='sending'&&row.attempts>=2)error=new DeliveryError(0);
+    if(row.status==='sending')error=new DeliveryError(0);
     else try {await api(env,claimed.method,JSON.parse(claimed.body));}catch(e){error=e;}
     const result=deliveryResult(error,claimed.attempts,now);
-    await db.batch([
+    if(error instanceof DeliveryError&&error.code===429)signal('telegram_429','outbox',result.status,'send');
+    if(result.status==='unknown')uncertain('outbox',row.status==='sending'?'recover':'send');
+    await finalize(db,'outbox',[
+      requireOwner(db,row.user_id,owner),
       ...(result.retry?[db.stmt('UPDATE delivery_outbox SET status=?,due_at=? WHERE id=?',result.status,result.retry,row.id)]:[db.stmt('DELETE FROM delivery_outbox WHERE id=?',row.id)]),
       db.stmt('DELETE FROM user_locks WHERE user_id=? AND owner=?',row.user_id,owner)
     ]);finished=true;
@@ -121,16 +152,25 @@ export async function tick(env,now=Date.now(),api=telegram,dispatch=null) {
   const due=await db.all('SELECT * FROM users WHERE enabled=1 AND next_due_at<=? ORDER BY next_due_at,user_id LIMIT ?',now,TICK_LIMIT);
   const out=await db.all("SELECT * FROM delivery_outbox o WHERE status IN ('ready','retry','sending') AND due_at<=? AND NOT EXISTS(SELECT 1 FROM delivery_outbox p WHERE p.user_id=o.user_id AND p.id<o.id AND p.status IN ('ready','retry','sending')) ORDER BY due_at,id LIMIT ?",now,TICK_LIMIT);
   const work=[...due.map(u=>({kind:'report',due:u.next_due_at,row:u})),...out.map(o=>({kind:'outbox',due:o.due_at,row:o}))].sort((a,b)=>a.due-b.due).slice(0,TICK_LIMIT);
+  // Only the oldest selected due time; not queue depth or delivery latency.
+  if(work.length&&now-work[0].due>=120000)signal('queue_lag','cron','overdue','select');
+  let dispatchFailed=false;
   for(const task of work) {
-    if(dispatch)await dispatch({kind:task.kind,id:task.kind==='report'?task.row.user_id:task.row.id,...(task.kind==='report'?{timezone:task.row.timezone}:{})});
-    else if(task.kind==='report')await deliverReport(db,env,task.row,now,api);
+    if(dispatch){
+      // A child request may fail independently. Leave its durable state to
+      // the normal recovery path and still attempt the other selected jobs.
+      try {await dispatch({kind:task.kind,id:task.kind==='report'?task.row.user_id:task.row.id,...(task.kind==='report'?{timezone:task.row.timezone}:{})});}
+      catch {dispatchFailed=true;}
+    }else if(task.kind==='report')await deliverReport(db,env,task.row,now,api);
     else await deliverOutbox(db,env,task.row,now,api);
   }
+  if(dispatchFailed)signal('dispatch_failed','cron','failed','dispatch');
   if(Math.floor(now/60000)%60===0)await db.batch([
     db.stmt('DELETE FROM webhook_updates WHERE update_id IN (SELECT update_id FROM webhook_updates WHERE created_at<? ORDER BY created_at LIMIT 200)',stamp(now-7*86400000)),
     db.stmt('DELETE FROM rate_limits WHERE subject IN (SELECT subject FROM rate_limits WHERE window<? ORDER BY window LIMIT 200)',Math.floor(now/60000)-60),
     db.stmt('DELETE FROM delivery_outbox WHERE id IN (SELECT id FROM delivery_outbox WHERE created_at<? ORDER BY created_at LIMIT 200)',now-7*86400000)
   ]);
+  if(dispatchFailed)throw Error('Scheduled dispatch failed');
 }
 export async function authenticated(request,secret) {
   if(!secret)return false;
@@ -159,7 +199,7 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
     if(Number(request.headers.get('content-length'))>262144)return new Response('Too large',{status:413});
     const body=await request.text();if(body.length>262144)return new Response('Too large',{status:413});update=JSON.parse(body);
   }catch{return new Response('Bad request',{status:400});}
-  if(!Number.isSafeInteger(update.update_id)||update.update_id<0)return new Response('Bad update',{status:400});
+  if(!Number.isSafeInteger(update?.update_id)||update.update_id<0)return new Response('Bad update',{status:400});
   return processUpdate(update,env,now,api,dispatch);
 }
 // Signed Mini App confirmation uses the same atomic business transaction and outbox.
@@ -171,6 +211,15 @@ export async function timezoneConfirmation(request,env,now=Date.now(),api=telegr
   return processUpdate(update,env,now,api,dispatch,mini);
 }
 async function processUpdate(update,env,now,api,dispatch,mini=null){
+  // Include preflight and lock cleanup in the same anonymous error boundary.
+  try {
+    return await applyUpdate(update,env,now,api,dispatch,mini);
+  }catch {
+    console.error('Update processing failed');
+    return new Response('Retry',{status:503});
+  }
+}
+async function applyUpdate(update,env,now,api,dispatch,mini){
   const db=new Database(env.DB);
   const m=update.callback_query?.message||update.message,id=(update.callback_query?.from||m?.from)?.id;
   if(!Number.isSafeInteger(id)||m?.chat?.type!=='private'||id!==m.chat.id)return new Response('OK');
@@ -225,7 +274,11 @@ async function processUpdate(update,env,now,api,dispatch,mini=null){
       });
     }
     const committed=await db.commit([
-      db.stmt('INSERT INTO webhook_updates(update_id,created_at,user_id) VALUES (?,?,?)',update.update_id,stamp(now),db.deleting?null:id),
+      // Fence delayed handlers in this same atomic batch. Losing the lease
+      // produces NULL for NOT NULL created_at, rolling back all staged writes.
+      db.stmt(`INSERT INTO webhook_updates(update_id,created_at,user_id)
+        VALUES (?,(SELECT ? FROM user_locks WHERE user_id=? AND owner=?),?)`,
+        update.update_id,stamp(now),id,owner,db.deleting?null:id),
       ...(!db.deleting?replies.map((r,i)=>db.stmt('INSERT INTO delivery_outbox(update_id,user_id,sequence,method,body,due_at,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',update.update_id,id,i,r.method,JSON.stringify(r.body),now,now)):[])
     ]);
     for(const r of cosmetic){try {await api(env,r.method,r.body);}catch{}}
@@ -236,9 +289,6 @@ async function processUpdate(update,env,now,api,dispatch,mini=null){
       for(const r of queued)await dispatch({kind:'outbox',id:r.id});
     }else await drainOutbox(db,env,now,api,4,update.update_id);
     return new Response('OK');
-  }catch {
-    console.error('Update processing failed');
-    return new Response('Retry',{status:503});
   }finally {if(!released)await db.unlock(id,owner);}
 }
 export async function dispatchTask(env,task) {
@@ -257,8 +307,13 @@ export default {
       if(!await authenticated(request,env.WEBHOOK_SECRET))return new Response('Forbidden',{status:403});
       const raw=await request.text();if(raw.length>1024)return new Response('Too large',{status:413});
       let task;try {task=JSON.parse(raw);}catch{return new Response('Bad task',{status:400});}
-      if(!['report','outbox'].includes(task.kind)||!Number.isSafeInteger(task.id))return new Response('Bad task',{status:400});
-      await delivery(env,task);return new Response('OK');
+      if(!['report','outbox'].includes(task?.kind)||!Number.isSafeInteger(task.id))return new Response('Bad task',{status:400});
+      try {await delivery(env,task);return new Response('OK');}
+      catch {
+        // A D1/lease failure or other internal exception must not escape to logs.
+        signal('delivery_failed',task.kind,'failed','handler');
+        return new Response('Unavailable',{status:503});
+      }
     }
     if(path!=='/telegram'||request.method!=='POST')return new Response('Not found',{status:404});
     return webhook(request,env,Date.now(),telegram,task=>dispatchTask(env,task));

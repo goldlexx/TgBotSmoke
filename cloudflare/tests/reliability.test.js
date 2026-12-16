@@ -248,33 +248,33 @@ test('a milestone is celebrated at the first morning after reaching it and once 
   assert.equal((await db.one("SELECT count(*) AS n FROM reports WHERE user_id=? AND status='sent'",110)).n,2);
 });
 
-test('ambiguous delivery retries the report without the milestone; 429 can still celebrate',async()=>{
+test('ambiguous delivery is final; 429 can still celebrate',async()=>{
   for(const code of [0,429]) {
     const {db,env}=database();await active(db);
     await db.register(111,111,{...profile,start:stamp(now-86400000)},now-86400000);
     const sent=[],api=async(_,method,body)=>{sent.push(body.text);if(sent.length===1)throw new DeliveryError(code);};
     await tick(env,now,api);await tick(env,now+60000,api);
-    assert.equal(sent.length,2);
+    assert.equal(sent.length,code===429?2:1);
     assert.match(sent[0],/Первый день без сигарет!/);
-    assert.equal(sent[1].includes('🏆'),code===429);
-    assert.equal((await db.one('SELECT milestone,status FROM reports WHERE milestone=1')).status,'sent');
+    if(code===429)assert.match(sent[1],/🏆/);
+    assert.equal((await db.one('SELECT milestone,status FROM reports WHERE milestone=1')).status,code===429?'sent':'unknown');
   }
 });
-test('two ambiguous attempts are the maximum, including lost final commit',async()=>{
+test('ambiguous response ends retries after one attempt',async()=>{
   const {db,env,sql}=database();await active(db);await db.register(106,106,profile,now-86400000);
   let calls=0;const api=async()=>{calls++;throw new DeliveryError(0);};
   for(let n=0;n<10;n++)await tick(env,now+n*60000,api);
-  assert.equal(calls,2);assert.equal(sql.prepare('SELECT attempts FROM reports WHERE status=\'unknown\'').get().attempts,2);
+  assert.equal(calls,1);assert.equal(sql.prepare('SELECT attempts FROM reports WHERE status=\'unknown\'').get().attempts,1);
   assert.equal(deliveryResult(new DeliveryError(429,5),4,now).retry,0);
 });
-test('a crash after Telegram accepts a report recovers once and never loops',async()=>{
+test('a crash after Telegram accepts a report never resends',async()=>{
   const {db,env}=database();await active(db);await db.register(108,108,profile,now-86400000);
   const batch=env.DB.batch;let fail=true,calls=0;
   env.DB.batch=async ss=>{if(fail&&ss.some(s=>s.query.startsWith('UPDATE reports SET status'))){fail=false;throw Error('Lost finish');}return batch(ss);};
   const api=async()=>{calls++;};
   await assert.rejects(()=>tick(env,now,api));
   await tick(env,now+60000,api);assert.equal(calls,1);
-  await tick(env,now+121000,api);await tick(env,now+240000,api);assert.equal(calls,2);
+  await tick(env,now+121000,api);await tick(env,now+240000,api);assert.equal(calls,1);
 });
 test('spam is bounded before most D1 work and distributed window admits at most 12/min',async()=>{
   const {db,env,metrics,sql}=database();await active(db);const api=async()=>{};
@@ -308,4 +308,29 @@ test('200 synthetic users: concurrent Cron, same due time, multiple zones, bound
   assert([...delivered.values()].every(n=>n===1));
   assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length,0);
   console.log(JSON.stringify({measurement:'local SQLite; not Cloudflare CPU/row metrics',users:200,ticks:25,max_d1_calls:maxCalls,max_external:maxExternal,max_virtual_delay_minutes:Math.max(...latencies),local_wall_ms:Math.round(performance.now()-started)}));
+});
+
+test('lost lease rolls back a stale webhook including FSM, update receipt and replies',async()=>{
+  for(const released of [false,true]){
+    const {db,env,sql}=database();await active(db);
+    const id=released?71002:71001,batch=env.DB.batch;
+    let interrupted=false;
+    env.DB.batch=async statements=>{
+      if(!interrupted&&statements.some(s=>s.query.startsWith('INSERT INTO webhook_updates'))){
+        interrupted=true;
+        assert.equal(await db.lock(id,'other',now+119999),false);
+        assert.equal(await db.lock(id,'other',now+120001),true);
+        await db.saveState(id,123456,{state:'newer',daily:19});
+        if(released)await db.unlock(id,'other');
+      }
+      return batch(statements);
+    };
+    const response=await webhook(request(message(id,id,'/start')),env,now,async()=>{},async()=>{});
+    assert.equal(interrupted,true);
+    assert.deepEqual(await db.state(id,123456),{state:'newer',daily:19});
+    assert.equal(response.status,503);
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM webhook_updates').get().n,0);
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM delivery_outbox').get().n,0);
+    assert.equal(sql.prepare('SELECT owner FROM user_locks').get()?.owner,released?undefined:'other');
+  }
 });

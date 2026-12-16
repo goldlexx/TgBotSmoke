@@ -8,9 +8,9 @@ export class ValidationError extends Error {}
 export const DEFAULTS={daily:20,price:'250',currency:'RUB',pack:20,minutes:'5',timezone:'Europe/Moscow',report_time:'08:00'};
 export const PRIVACY=[
   '🔐 <b>Конфиденциальность</b>',
-  'Сохраняем Telegram ID и ID чата для ответов, настройки курения, даты серий, время и количество сигарет при записи срыва, достижения и отметки отправки для расчётов и защиты от дублей. Имя, телефон и переписку не сохраняем.',
+  'Сохраняем Telegram ID и ID чата для ответов, язык, состояние незавершённого диалога, настройки курения, даты серий, время и количество сигарет при записи срыва, достижения и отметки отправки для расчётов и защиты от дублей. Имя, телефон и полную переписку не сохраняем.',
   'Ответы в очереди удаляются после завершения отправки. Старые записи очищаются периодически. Утренний отчёт можно выключить в настройках.',
-  'Удаление: /delete. После удаления остаётся только необратимая метка ID с датой удаления, чтобы старые события не восстановили аккаунт. Резервные копии удаляются владельцем отдельно. История восстановления D1 хранится до 7 дней.'
+  'Удаление: /delete. После удаления для защиты от старых событий остаётся HMAC-метка Telegram ID с датой удаления. Автоматический срок её удаления не задан. Команда не удаляет отдельные резервные копии. Срок восстановления D1 зависит от тарифа: Free — до 7 дней, Paid — до 30 дней.'
 ].join('\n\n');
 export const milestones = [1,3,7,14,30,60,90,180,365];
 export const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#x27;');
@@ -199,11 +199,11 @@ const awardCount=earned=>`🏆 Достижения: <b>${earned.size} из ${mi
 export function progressReport(s,earned) {
   return ['🚭 <b>Мой прогресс</b>',series(s.current_seconds),goal(s.current_seconds),totals(s)+'\n'+awardCount(earned)].join('\n\n');
 }
-export function detailedProgressReport(s,earned) {
+export function detailedProgressReport(s,earned,hasExcludedHistory=false) {
   const life=s.life_minutes.mul(60).toDecimalPlaces(0,Decimal.ROUND_HALF_UP).toNumber();
   const collection=milestones.filter(d=>earned.has(d)).map(d=>`${awards[d][0]} ${awards[d][1]}`);
   return ['📊 <b>Подробная статистика</b>',
-    `Текущая серия: ${series(s.current_seconds)}\n📅 Всего без сигарет: <b>${seriesDuration(s.total_seconds)}</b>`,
+    `Текущая серия: ${series(s.current_seconds)}\n${hasExcludedHistory?'📅 Завершённые серии показаны отдельно в истории прогресса.':`📅 Всего без сигарет: <b>${seriesDuration(s.total_seconds)}</b>`}`,
     totals(s),
     `❤️ Эквивалент времени жизни: <b>≈${compactDuration(life,true)}</b>\nРасчётная оценка на основе исследований. Это не прогноз продолжительности твоей жизни.`,
     [awardCount(earned),...collection].join('\n')].join('\n\n');

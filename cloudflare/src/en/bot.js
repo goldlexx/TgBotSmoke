@@ -85,7 +85,11 @@ export async function handleUpdate(update,db,env,now,api,context) {
   const progress=async()=>send(progressReport(await stats(),await earned()),buttons(
     [["📊 Detailed statistics",'progress:details']],methodLink,[["📝 Log a lapse",'lapse']]
   ));
-  const detailedProgress=async()=>send(detailedProgressReport(await stats(),await earned()),buttons(methodLink,progressLink));
+  const detailedProgress=async()=>{
+    const rows=await db.streaks(id);
+    const current=calculate(rows.filter(row=>!row.end),now);
+    return send(detailedProgressReport(current,await earned(),rows.some(row=>row.end)),buttons(methodLink,progressLink));
+  };
   const home=async()=>{
     if(!user)return welcome();
     await clear();await send("🚭 <b>I DON'T SMOKE</b>",menu());return progress();
@@ -109,11 +113,11 @@ export async function handleUpdate(update,db,env,now,api,context) {
     return send(historyReport(rows,user.timezone,now),buttons(
       [["Correct the start date",'history:initial']],
       ...(rows.length>1?[[["Lapses",'history:lapses:0']]]:[]),
-      [["📝 Log a lapse",'lapse']], [["Smoke-free streaks",'history:series:0']], [["Back",returnTo]]));
+      [["📝 Log a lapse",'lapse']], ...(rows.some(row=>row.end)?[[["Smoke-free streaks",'history:series:0']]]:[]), [["Back",returnTo]]));
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
-    if(series&&!rows.some(row=>row.end))return showSettings();
+    if(series&&!rows.some(row=>row.end))return showSettings('No completed streaks yet. Your current streak is still active.');
     const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
@@ -260,6 +264,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       const question=field==='start'?(mode==='history'?"When did tracking begin?":"When was your last cigarette?"):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick("Now",'vСейчас'),pick("Today",'today')],[pick("Yesterday",'yesterday')],[pick("Enter date and time",'manual')]];
+      if(mode==='lapse'&&data.quick)text+=input?'\n\nSending the date and time logs the lapse immediately, without further confirmation.':'\n\nTap “Now” or send the date and time to log the lapse immediately, without further confirmation.';
       if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Now",'vСейчас')],[pick("Enter date and time",'manual')]];
     }else if(field==='timezone') {
       if(input)text="Enter a city name (for example, Berlin) or a time zone (for example, Asia/Tokyo).";
@@ -289,7 +294,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const deletePrompt=async(fromAbout=false)=>{
     await save({state:'Form:delete',nonce:nonce(),fromAbout});
-    return send("Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. An irreversible ID marker with the deletion date will remain to prevent old events from restoring your account.",
+    return send("Delete your bot profile and history? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. This command does not erase separate backups. The D1 recovery window depends on the plan: Free up to 7 days, Paid up to 30 days. To filter old events, we retain a keyed hash (HMAC) of your Telegram ID and the deletion date without automatic expiry.",
       buttons([["Yes, delete my data",`delete:confirm:${data.nonce}`]],nav()));
   };
   const lapseReview=async(last,count,began=data.began)=>{
@@ -477,7 +482,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(action.startsWith('delete:confirm:')) {
       if(data.state!=='Form:delete'||!matchesNonce())return send("This confirmation is outdated. Use /delete to delete your data.");
       await db.deleteAccount(id,botId,db.subject,now);
-      return send("Data deleted and morning reports disabled. Your messages in Telegram remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. Old events won't restore your account. You can start again with /start.",{remove_keyboard:true});
+      return send("Data deleted and morning reports disabled. Your messages in Telegram remain. This command does not erase separate backups. The D1 recovery window depends on the plan: Free up to 7 days, Paid up to 30 days. We retain a keyed hash (HMAC) of your ID and the deletion date to filter old events. You can start again with /start.",{remove_keyboard:true});
     }
     if(action.startsWith('register:')) {
       if(user||data.state!=='Form:register'||!matchesNonce())return send("This button is outdated. Use /start.");
