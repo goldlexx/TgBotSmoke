@@ -309,3 +309,28 @@ test('200 synthetic users: concurrent Cron, same due time, multiple zones, bound
   assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length,0);
   console.log(JSON.stringify({measurement:'local SQLite; not Cloudflare CPU/row metrics',users:200,ticks:25,max_d1_calls:maxCalls,max_external:maxExternal,max_virtual_delay_minutes:Math.max(...latencies),local_wall_ms:Math.round(performance.now()-started)}));
 });
+
+test('lost lease rolls back a stale webhook including FSM, update receipt and replies',async()=>{
+  for(const released of [false,true]){
+    const {db,env,sql}=database();await active(db);
+    const id=released?71002:71001,batch=env.DB.batch;
+    let interrupted=false;
+    env.DB.batch=async statements=>{
+      if(!interrupted&&statements.some(s=>s.query.startsWith('INSERT INTO webhook_updates'))){
+        interrupted=true;
+        assert.equal(await db.lock(id,'other',now+119999),false);
+        assert.equal(await db.lock(id,'other',now+120001),true);
+        await db.saveState(id,123456,{state:'newer',daily:19});
+        if(released)await db.unlock(id,'other');
+      }
+      return batch(statements);
+    };
+    const response=await webhook(request(message(id,id,'/start')),env,now,async()=>{},async()=>{});
+    assert.equal(interrupted,true);
+    assert.deepEqual(await db.state(id,123456),{state:'newer',daily:19});
+    assert.equal(response.status,503);
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM webhook_updates').get().n,0);
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM delivery_outbox').get().n,0);
+    assert.equal(sql.prepare('SELECT owner FROM user_locks').get()?.owner,released?undefined:'other');
+  }
+});

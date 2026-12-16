@@ -225,7 +225,11 @@ async function processUpdate(update,env,now,api,dispatch,mini=null){
       });
     }
     const committed=await db.commit([
-      db.stmt('INSERT INTO webhook_updates(update_id,created_at,user_id) VALUES (?,?,?)',update.update_id,stamp(now),db.deleting?null:id),
+      // Fence delayed handlers in this same atomic batch. Losing the lease
+      // produces NULL for NOT NULL created_at, rolling back all staged writes.
+      db.stmt(`INSERT INTO webhook_updates(update_id,created_at,user_id)
+        VALUES (?,(SELECT ? FROM user_locks WHERE user_id=? AND owner=?),?)`,
+        update.update_id,stamp(now),id,owner,db.deleting?null:id),
       ...(!db.deleting?replies.map((r,i)=>db.stmt('INSERT INTO delivery_outbox(update_id,user_id,sequence,method,body,due_at,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',update.update_id,id,i,r.method,JSON.stringify(r.body),now,now)):[])
     ]);
     for(const r of cosmetic){try {await api(env,r.method,r.body);}catch{}}
