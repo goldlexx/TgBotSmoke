@@ -10,9 +10,9 @@ export {ValidationError};
 export const DEFAULTS={daily:20,price:'250',currency:'RUB',pack:20,minutes:'5',timezone:'Europe/Moscow',report_time:'08:00'};
 export const PRIVACY=[
   "🔐 <b>Privacy</b>",
-  "We store your Telegram ID and chat ID so we can reply, your smoking settings, streak dates, the time and number of cigarettes when you log a lapse, achievements, and delivery records for calculations and to prevent duplicates. We do not store your name, phone number, or messages.",
+  "We store your Telegram ID and chat ID so we can reply, your language, unfinished dialog state, smoking settings, streak dates, the time and number of cigarettes when you log a lapse, achievements, and delivery records for calculations and to prevent duplicates. We do not store your name, phone number, or a full chat transcript.",
   "Queued replies are deleted once delivery is complete. Old records are cleaned up periodically. You can turn off the morning report in settings.",
-  "Deletion: /delete. After deletion, only an irreversible ID marker with the deletion date remains, to prevent old events from restoring your account. Backups are deleted separately by the owner. D1 recovery history is retained for up to 7 days."
+  "Deletion: /delete. After deletion, we keep a keyed hash (HMAC) of your Telegram ID and the deletion date to filter old events. This record has no automatic expiry. This command does not erase separate backups. The D1 recovery window depends on the plan: Free up to 7 days, Paid up to 30 days."
 ].join('\n\n');
 export const milestones = [1,3,7,14,30,60,90,180,365];
 export const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#x27;');

@@ -293,7 +293,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
   };
   const deletePrompt=async(fromAbout=false)=>{
     await save({state:'Form:delete',nonce:nonce(),fromAbout});
-    return send("Delete all your data? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. An irreversible ID marker with the deletion date will remain to prevent old events from restoring your account.",
+    return send("Delete your bot profile and history? Your settings, streaks, lapses, achievements, and delivery queue will be deleted. Reports will stop, and your history cannot be recovered through the bot. Your messages in Telegram will remain. This command does not erase separate backups. The D1 recovery window depends on the plan: Free up to 7 days, Paid up to 30 days. To filter old events, we retain a keyed hash (HMAC) of your Telegram ID and the deletion date without automatic expiry.",
       buttons([["Yes, delete my data",`delete:confirm:${data.nonce}`]],nav()));
   };
   const lapseReview=async(last,count,began=data.began)=>{
@@ -481,7 +481,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
     if(action.startsWith('delete:confirm:')) {
       if(data.state!=='Form:delete'||!matchesNonce())return send("This confirmation is outdated. Use /delete to delete your data.");
       await db.deleteAccount(id,botId,db.subject,now);
-      return send("Data deleted and morning reports disabled. Your messages in Telegram remain. Backups are deleted separately by the owner; D1 recovery history is retained for up to 7 days. Old events won't restore your account. You can start again with /start.",{remove_keyboard:true});
+      return send("Data deleted and morning reports disabled. Your messages in Telegram remain. This command does not erase separate backups. The D1 recovery window depends on the plan: Free up to 7 days, Paid up to 30 days. We retain a keyed hash (HMAC) of your ID and the deletion date to filter old events. You can start again with /start.",{remove_keyboard:true});
     }
     if(action.startsWith('register:')) {
       if(user||data.state!=='Form:register'||!matchesNonce())return send("This button is outdated. Use /start.");

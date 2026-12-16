@@ -301,7 +301,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
   };
   const deletePrompt=async(fromAbout=false)=>{
     await save({state:'Form:delete',nonce:nonce(),fromAbout});
-    return send('Удалить все твои данные? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Резервные копии удаляются владельцем отдельно, история восстановления D1 хранится до 7 дней. Для защиты от старых событий останется необратимая метка ID с датой удаления.',
+    return send('Удалить профиль и историю в боте? Будут удалены настройки, серии, срывы, достижения и очередь отправок. Отчёты прекратятся, вернуть историю через бота нельзя. Сообщения в Telegram останутся. Команда не удаляет отдельные резервные копии. Срок восстановления D1 зависит от тарифа: Free — до 7 дней, Paid — до 30 дней. Для защиты от старых событий останется HMAC-метка Telegram ID с датой удаления без автоматического срока очистки.',
       buttons([['Да, удалить мои данные',`delete:confirm:${data.nonce}`]],nav()));
   };
   const lapseReview=async(last,count,began=data.began)=>{
@@ -489,7 +489,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     if(action.startsWith('delete:confirm:')) {
       if(data.state!=='Form:delete'||!matchesNonce())return send('Подтверждение устарело. Для удаления используй /delete.');
       await db.deleteAccount(id,botId,db.subject,now);
-      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Резервные копии удаляются владельцем отдельно, история восстановления D1 — до 7 дней. Старые события не восстановят аккаунт. Начать заново можно командой /start.',{remove_keyboard:true});
+      return send('Данные удалены, утренние отчёты отключены. Сообщения в Telegram остаются. Команда не удаляет отдельные резервные копии. Срок восстановления D1 зависит от тарифа: Free — до 7 дней, Paid — до 30 дней. Для защиты от старых событий сохранена HMAC-метка ID с датой удаления. Начать заново можно командой /start.',{remove_keyboard:true});
     }
     if(action.startsWith('register:')) {
       if(user||data.state!=='Form:register'||!matchesNonce())return send('Эта кнопка устарела. Используй /start.');
