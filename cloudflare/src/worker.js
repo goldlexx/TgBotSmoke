@@ -179,7 +179,7 @@ export async function webhook(request,env,now=Date.now(),api=telegram,dispatch=n
     if(Number(request.headers.get('content-length'))>262144)return new Response('Too large',{status:413});
     const body=await request.text();if(body.length>262144)return new Response('Too large',{status:413});update=JSON.parse(body);
   }catch{return new Response('Bad request',{status:400});}
-  if(!Number.isSafeInteger(update.update_id)||update.update_id<0)return new Response('Bad update',{status:400});
+  if(!Number.isSafeInteger(update?.update_id)||update.update_id<0)return new Response('Bad update',{status:400});
   return processUpdate(update,env,now,api,dispatch);
 }
 // Signed Mini App confirmation uses the same atomic business transaction and outbox.
@@ -287,7 +287,7 @@ export default {
       if(!await authenticated(request,env.WEBHOOK_SECRET))return new Response('Forbidden',{status:403});
       const raw=await request.text();if(raw.length>1024)return new Response('Too large',{status:413});
       let task;try {task=JSON.parse(raw);}catch{return new Response('Bad task',{status:400});}
-      if(!['report','outbox'].includes(task.kind)||!Number.isSafeInteger(task.id))return new Response('Bad task',{status:400});
+      if(!['report','outbox'].includes(task?.kind)||!Number.isSafeInteger(task.id))return new Response('Bad task',{status:400});
       await delivery(env,task);return new Response('OK');
     }
     if(path!=='/telegram'||request.method!=='POST')return new Response('Not found',{status:404});

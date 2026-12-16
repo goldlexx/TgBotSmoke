@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {database,now,profile,request,message} from './helpers.js';
-import {webhook,tick} from '../src/worker.js';
+import worker,{webhook,tick} from '../src/worker.js';
 
 async function setup(){
   const c=database();
@@ -64,4 +64,14 @@ for(const fault of ['preflight','mid-batch','lost acknowledgement','unlock'])tes
   await tick(env,now+120001,api);
   assert.equal(count(),1);
   assert.equal(sends,1);
+});
+
+for(const path of ['/telegram','/internal/delivery'])test(path+' rejects null JSON before D1',async()=>{
+  const {env,metrics}=database();
+  const before=metrics.sql.length;
+  for(const payload of [null,[],true,42,'text',{}]){
+    const response=await worker.fetch(new Request('https://example.test'+path,request(payload)),env);
+    assert.equal(response.status,400);
+  }
+  assert.equal(metrics.sql.length,before);
 });
