@@ -113,11 +113,11 @@ export async function handleUpdate(update,db,env,now,api,context) {
     return send(historyReport(rows,user.timezone,now),buttons(
       [["Correct the start date",'history:initial']],
       ...(rows.length>1?[[["Lapses",'history:lapses:0']]]:[]),
-      [["📝 Log a lapse",'lapse']], [["Smoke-free streaks",'history:series:0']], [["Back",returnTo]]));
+      [["📝 Log a lapse",'lapse']], ...(rows.some(row=>row.end)?[[["Smoke-free streaks",'history:series:0']]]:[]), [["Back",returnTo]]));
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
-    if(series&&!rows.some(row=>row.end))return showSettings();
+    if(series&&!rows.some(row=>row.end))return showSettings('No completed streaks yet. Your current streak is still active.');
     const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
@@ -264,6 +264,7 @@ export async function handleUpdate(update,db,env,now,api,context) {
       const question=field==='start'?(mode==='history'?"When did tracking begin?":"When was your last cigarette?"):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nTime zone: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick("Now",'vСейчас'),pick("Today",'today')],[pick("Yesterday",'yesterday')],[pick("Enter date and time",'manual')]];
+      if(mode==='lapse'&&data.quick)text+=input?'\n\nSending the date and time logs the lapse immediately, without further confirmation.':'\n\nTap “Now” or send the date and time to log the lapse immediately, without further confirmation.';
       if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Now",'vСейчас')],[pick("Enter date and time",'manual')]];
     }else if(field==='timezone') {
       if(input)text="Enter a city name (for example, Berlin) or a time zone (for example, Asia/Tokyo).";

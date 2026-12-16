@@ -121,11 +121,11 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
     return send(historyReport(rows,user.timezone,now),buttons(
       [['Исправить начальную дату','history:initial']],
       ...(rows.length>1?[[['Срывы','history:lapses:0']]]:[]),
-      [['📝 Отметить срыв','lapse']], [['Серии без сигарет','history:series:0']], [['Назад',returnTo]]));
+      [['📝 Отметить срыв','lapse']], ...(rows.some(row=>row.end)?[[['Серии без сигарет','history:series:0']]]:[]), [['Назад',returnTo]]));
   };
   const historyPage=async(kind,requested)=>{
     const rows=await db.streaks(id),series=kind==='series';
-    if(series&&!rows.some(row=>row.end))return showSettings();
+    if(series&&!rows.some(row=>row.end))return showSettings('Пока нет завершённых серий. Текущая серия продолжается.');
     const items=rows.slice(0,-1).map((row,index)=>({row,index})).reverse();
     const last=Math.max(0,Math.ceil(items.length/historyPageSize)-1);
     const page=Math.min(last,Math.max(0,requested)),itemsOnPage=items.slice(page*historyPageSize,(page+1)*historyPageSize);
@@ -272,6 +272,7 @@ export async function handleUpdate(update,db,env,now=Date.now(),api=telegram,con
       const question=field==='start'?(mode==='history'?'Когда началось отслеживание?':'Когда была последняя сигарета?'):formPrompts[field];
       text=question+'\n'+(relative_date?timeInput:dateInput(now,zone))+(zone&&(mode!=='register'||date_final)?`\nЧасовой пояс: ${esc(zoneLabel(zone))}.`:'');
       if(!input)rows=[[pick('Сейчас','vСейчас'),pick('Сегодня','today')],[pick('Вчера','yesterday')],[pick('Указать дату и время','manual')]];
+      if(mode==='lapse'&&data.quick)text+=input?'\n\nПосле отправки даты и времени срыв запишется сразу, без дополнительного подтверждения.':'\n\nНажми «Сейчас» или отправь дату и время, чтобы сразу записать срыв без дополнительного подтверждения.';
       if(mode==='lapse'&&data.quick&&!input)rows=[[pick("Сейчас",'vСейчас')],[pick("Указать дату и время",'manual')]];
     }else if(field==='timezone') {
       if(input)text='Введи название города (например, Берлин) или часовой пояс (например, Asia/Tokyo).';

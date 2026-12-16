@@ -41,6 +41,10 @@ for(const lang of ['ru','en'])test('localized command and keyboard round trip: '
   const menu=welcome.reply_markup.keyboard.flat();
   assert.equal(menu.length,5);
   for(const key of menu)await act(key.text||key);
+  await act('history',true);
+  assert.ok(!buttons.some(b=>/^history:(series|lapses):/.test(b.callback_data)));
+  const [empty]=await act('history:series:0',true);
+  assert.match(empty.text,lang==='ru'?/Пока нет завершённых серий/:/No completed streaks yet/);
   await press(/^settings:habit$/);
   await press(/^edit:pack$/);
   const before=await state();
@@ -54,8 +58,9 @@ for(const lang of ['ru','en'])test('localized command and keyboard round trip: '
   await act(stale,true);
   assert.ok(await db.user(id));
   await act('/start');
-  await press(/^lapse$/);
-  await press(/:manual$/);
+  const immediate=lang==='ru'?/без дополнительного подтверждения/:/without further confirmation/;
+  assert.match((await press(/^lapse$/))[0].text,immediate);
+  assert.match((await press(/:manual$/))[0].text,immediate);
   await press(/:cancel$/);
   assert.equal((await db.streaks(id)).length,1);
   await act('/start');
@@ -68,4 +73,8 @@ for(const lang of ['ru','en'])test('localized command and keyboard round trip: '
   await press(/^history:episode:/);
   await press(/^history:edit:/);
   assert.equal((await state()).state,'Form:historyFields');
+  await act('/cancel');
+  await act('history',true);
+  await press(/^history:series:0$/);
+  assert.ok(buttons.some(b=>b.callback_data==='history:clear'));
 });
