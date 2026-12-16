@@ -28,6 +28,15 @@ export function deliveryResult(error,attempts,now) {
   }
   return {status:'unknown',retry:0};
 }
+// Only internal constants reach this best-effort signal. A failed final batch
+// is not proof of API failure: its acknowledgement could have been lost.
+function uncertain(task,stage) {
+  try {console.warn({event:'delivery_uncertain',task,outcome:stage==='finalize'?'commit_unknown':'unknown',stage});}catch{}
+}
+async function finalize(db,task,statements) {
+  try {await db.batch(statements);}
+  catch(error){uncertain(task,'finalize');throw error;}
+}
 async function deliverReport(db,env,candidate,now,api) {
   const id=candidate.user_id,owner=crypto.randomUUID();
   if(!await db.lock(id,owner,now,true))return;
@@ -48,6 +57,7 @@ async function deliverReport(db,env,candidate,now,api) {
     const next=nextDue(now,u.timezone,u.report_time,day);
     if(previous&&previous.status!=='retry') {
       // The sender may have crashed after acceptance but before acknowledgement.
+      if(previous.status==='reserved')uncertain('report','recover');
       await db.batch([requireOwner(db,id,owner),
         db.stmt("UPDATE reports SET status='unknown' WHERE user_id=? AND local_date=? AND status='reserved'",id,day),
         db.stmt('UPDATE users SET next_due_at=? WHERE user_id=?',next,id)]);
@@ -74,7 +84,8 @@ async function deliverReport(db,env,candidate,now,api) {
     let error;
     try {await api(env,'sendMessage',{chat_id:u.chat_id,...report,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}catch(e){error=e;}
     const {status,retry}=deliveryResult(error,attempts,now);
-    await db.batch([
+    if(status==='unknown')uncertain('report','send');
+    await finalize(db,'report',[
       requireOwner(db,id,owner),
       // Telegram explicitly rejected a 429; ambiguous timeouts must keep the reservation.
       db.stmt('UPDATE reports SET status=?,milestone=CASE WHEN ? THEN NULL ELSE milestone END WHERE user_id=? AND local_date=?',status,milestone!==null&&error instanceof DeliveryError&&error.code===429?1:0,id,day),
@@ -104,7 +115,8 @@ async function deliverOutbox(db,env,row,now,api) {
     if(row.status==='sending')error=new DeliveryError(0);
     else try {await api(env,claimed.method,JSON.parse(claimed.body));}catch(e){error=e;}
     const result=deliveryResult(error,claimed.attempts,now);
-    await db.batch([
+    if(result.status==='unknown')uncertain('outbox',row.status==='sending'?'recover':'send');
+    await finalize(db,'outbox',[
       requireOwner(db,row.user_id,owner),
       ...(result.retry?[db.stmt('UPDATE delivery_outbox SET status=?,due_at=? WHERE id=?',result.status,result.retry,row.id)]:[db.stmt('DELETE FROM delivery_outbox WHERE id=?',row.id)]),
       db.stmt('DELETE FROM user_locks WHERE user_id=? AND owner=?',row.user_id,owner)
